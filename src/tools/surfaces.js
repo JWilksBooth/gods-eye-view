@@ -17,6 +17,7 @@ export const TOOL_SURFACES = Object.freeze({
   // Voice runs inside the app, so a link to it adds nothing.
   // The MCP server also answers this tool's former name (server/mcp/server.js).
   show_in_osiris: voiceOff,
+  show_in_poseidon: voiceOff,
   // Only the Osiris panel calls this, to load the app.
   panel_request: voiceOff,
   // Voice has an app action of the same name.

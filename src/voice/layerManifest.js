@@ -16,6 +16,9 @@
  * Pure data: no Cesium, DOM or Node imports (the server imports this module).
  * @module voice/layerManifest
  */
+import { isSeaEdition } from '../edition/index.js';
+import { SEA_IMAGERY_LAYERS, SEA_LAYERS } from '../layers/marine/catalog.js';
+import { SEA_PANEL_LAYER_IDS } from '../layers/marine/panel.js';
 
 /**
  * Field type shorthands: n = number, t = text, f = flag (boolean),
@@ -516,8 +519,28 @@ function normalizeEntry(entry) {
   });
 }
 
+/**
+ * The sea edition's voice reaches what its panel shows: the shared layers that
+ * belong at sea, then each sea layer by the name its row carries.
+ */
+function seaEditionLayers() {
+  const shown = new Set(SEA_PANEL_LAYER_IDS);
+  return [
+    ...layers.filter(({ id }) => shown.has(id)),
+    ...SEA_LAYERS.map((layer) => ({
+      id: layer.id,
+      aliases: [layer.name.replace(/ \(US\)$/, '').toLowerCase()],
+      noQuery: SEA_IMAGERY_LAYERS.includes(layer)
+        ? 'map imagery; no countable analyst records'
+        : 'use find_sea_features',
+    })),
+  ];
+}
+
 /** Every voice-reachable layer, in the order the tool enums list them. */
-export const VOICE_LAYER_MANIFEST = Object.freeze(layers.map(normalizeEntry));
+export const VOICE_LAYER_MANIFEST = Object.freeze(
+  (isSeaEdition() ? seaEditionLayers() : layers).map(normalizeEntry),
+);
 
 const byId = new Map(VOICE_LAYER_MANIFEST.map((entry) => [entry.id, entry]));
 

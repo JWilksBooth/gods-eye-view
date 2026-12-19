@@ -384,6 +384,8 @@
       "src/voice/layerManifest.js",
       "server/providers/openai/toolDescriptions.js",
       "src/sources/rateLimit.js",
+      "src/layers/marine/catalog.js",
+      "src/layers/marine/panel.js",
       "src/edition/index.js"
     ],
     "external": []
@@ -1967,6 +1969,7 @@
       "src/voice/voiceCardPresentation.js",
       "src/voice/resultDisplay.js",
       "src/voice/referents.js",
+      "src/layers/marine/panel.js",
       "src/voice/layerManifest.js",
       "src/voice/speech.js",
       "src/cityPois.js",
@@ -3952,6 +3955,10 @@
     "exports": ["./voice/action-schemas"],
     "modules": [
       "src/voice/actionSchemas.js",
+      "src/edition/index.js",
+      "src/i18n/marker.js",
+      "src/layers/marine/catalog.js",
+      "src/layers/marine/panel.js",
       "src/voice/layerManifest.js",
       "src/hudLayoutPolicy.js"
     ],
@@ -3973,6 +3980,7 @@
       "src/voice/voiceCardPresentation.js",
       "src/voice/resultDisplay.js",
       "src/voice/referents.js",
+      "src/layers/marine/panel.js",
       "src/voice/layerManifest.js",
       "src/voice/speech.js",
       "src/cityPois.js",

@@ -8,12 +8,12 @@ export function loadToolCatalog() {
     import('../tools/services.js'),
   ]).then(
     ([
-      { composeCatalog, coreTools, catalogForSurface },
+      { composeCatalog, toolsForEdition, catalogForSurface },
       { createToolServices },
     ]) =>
       catalogForSurface(
         composeCatalog({
-          tools: coreTools,
+          tools: toolsForEdition(),
           services: createToolServices({
             fetchImpl: (...args) => globalThis.fetch(...args),
             appUrl: new URL(globalThis.document.baseURI).origin,
