@@ -5,12 +5,24 @@
 
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { activeEdition } from '../../src/edition/index.js';
 import { createToolServices } from '../../src/tools/services.js';
 
 // Bundled data some sources read by module-relative URL.
 const BUNDLED_DATA = new URL('../../src/data/local_data/', import.meta.url);
 
-export const DEFAULT_API_BASE = 'http://localhost:4173';
+/**
+ * Where an edition's app answers when nobody says otherwise: this machine,
+ * on the port the edition's development server takes. POSEIDON_PORT moves
+ * the sea edition's, as it moves that server (vite.poseidon.config.js).
+ */
+export function defaultApiBase(edition = activeEdition(), env = process.env) {
+  const moved = edition.seaOnly ? parseInt(env.POSEIDON_PORT, 10) : NaN;
+  return `http://localhost:${moved || edition.defaultPort}`;
+}
+
+/** The running edition's default, fixed when this module loads. */
+export const DEFAULT_API_BASE = defaultApiBase();
 
 /**
  * Resolve the sources' relative `/api/...` requests against `apiBase`, and

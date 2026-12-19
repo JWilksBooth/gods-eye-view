@@ -15,11 +15,13 @@ import { applicationServices } from './services/application.js';
  */
 
 import * as Cesium from 'cesium';
+import { activeEdition, isSeaEdition } from './edition/index.js';
 import { greatCircleKm } from './geoDistance.js';
 import { forward as toMGRS } from 'mgrs';
 import { formatMGRS } from './mgrsFormat.js';
 import { CITY_POIS } from './cityPois.js';
-import { composeLocalityTag } from './hudLocality.js';
+import { composeLocalityTag, waterAt } from './hudLocality.js';
+import { SEA_PLACES } from './tools/seaGazetteer.js';
 import { hudQuantity, LOCALIZED_LOCALITY } from './hudLocalityFormat.js';
 import {
   ellipsoidalToMslDisplayM,
@@ -28,6 +30,7 @@ import {
 } from './data/geoid.js';
 import { getBasemapLabelContext } from './voice/gevActions.js';
 import {
+  hudSummaryHasSubject,
   hudSummaryMatchesProvenance,
   hudSummaryLayerContext,
   hudTelemetryProvenance,
@@ -264,8 +267,10 @@ export class IntelHUD {
     };
 
     // Session-consistent pseudorandom identifiers (generated once at construction)
-    this._missionId = `KH11-${4000 + Math.floor(Math.random() * 200)}`;
-    this._sensorId = `OPS-${4100 + Math.floor(Math.random() * 100)}`;
+    const dress = activeEdition().hud;
+    this._banner = dress.banner;
+    this._missionId = `${dress.missionPrefix}-${4000 + Math.floor(Math.random() * 200)}`;
+    this._sensorId = `${dress.sensorPrefix}-${4100 + Math.floor(Math.random() * 100)}`;
     this._orbitNum = 47000 + Math.floor(Math.random() * 1000);
     this._passNum = 100 + Math.floor(Math.random() * 200);
 
@@ -291,7 +296,7 @@ export class IntelHUD {
       <div class="hud-corner hud-top-left">
         <div class="hud-bracket">┌</div>
         <div class="hud-content">
-          <div class="hud-readout"><div class="hud-classification">TOP SECRET // SI-TK // NOFORN</div></div>
+          <div class="hud-readout"><div class="hud-classification">${this._banner}</div></div>
           <div class="hud-readout"><div class="hud-system">${this._missionId}  ${this._sensorId}</div></div>
           <div class="hud-readout"><div class="hud-mode" id="hud-mode">${t(MODE_LABELS.normal)}</div></div>
           <div class="hud-summary-wrap">
@@ -740,7 +745,10 @@ export class IntelHUD {
     const modeEl = document.getElementById('hud-mode');
     const modeLabel = modeEl?.textContent || t(MODE_LABELS.normal);
     const region = this._regionLabel(m.latDeg, m.lonDeg);
-    const nearest = this._nearestKnownPoint(m.latDeg, m.lonDeg);
+    // The sea edition names the water it is over, never a city landmark.
+    const nearest = isSeaEdition()
+      ? waterAt(m.latDeg, m.lonDeg, SEA_PLACES)
+      : this._nearestKnownPoint(m.latDeg, m.lonDeg);
     const band = this._viewBand(m.altM);
     const window = this._viewWindowKm(m.latDeg);
     // Rough local timezone from longitude (15 deg per hour)
@@ -874,6 +882,10 @@ export class IntelHUD {
     this._summaryDirty = false;
     this._lastSummarySignature = signature;
     this._lastSummaryText = null;
+    if (!hudSummaryHasSubject(context)) {
+      this._setSummaryText(fallbackText, animate);
+      return;
+    }
     const controller = new AbortController();
     let timedOut = false;
     const timeout = window.setTimeout(() => {

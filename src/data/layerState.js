@@ -565,10 +565,175 @@ export const LAYER_STATE_TOKEN_RESERVATIONS =
   parseLayerStateTokenReservations(reservationRows);
 
 /**
+ * Whether this process or page is the sea edition (src/edition/index.js).
+ * Read here without an import: the token-ledger tests run this file in
+ * isolation, and src/edition/edition.test.mjs holds the two in step.
+ */
+export const SEA_EDITION_LAYER_STATE =
+  String(
+    import.meta.env?.GEV_EDITION ?? globalThis.process?.env?.GEV_EDITION ?? '',
+  )
+    .trim()
+    .toLowerCase() === 'poseidon';
+
+/** Every sea layer id starts with this (src/layers/marine/catalog.js). */
+export const SEA_LAYER_ID_PREFIX = 'sea-';
+
+/**
+ * The sea edition's own layers and their permanent share-link tokens.
+ *
+ * They are kept out of the reservation ledger above on purpose. That ledger
+ * is allocated upward from `00` and is checked against the published Git
+ * base; these count DOWN from `zz`, so the two never meet and neither side
+ * ever has to renumber when the other adds a layer. The same rule holds
+ * here as there: append only, and a token is never changed or reused once a
+ * link carrying it may have been shared. A new sea layer takes
+ * `nextSeaLayerStateToken()`.
+ */
+export const SEA_LAYER_STATE_TOKENS = Object.freeze({
+  'sea-ports': 'zz',
+  'sea-port-traffic': 'zy',
+  'sea-chokepoints': 'zx',
+  'sea-marinas': 'zw',
+  'sea-platforms': 'zv',
+  'sea-wind-farms': 'zu',
+  'sea-pipelines': 'zt',
+  'sea-seabed-cables': 'zs',
+  'sea-wrecks': 'zr',
+  'sea-restricted-areas': 'zq',
+  'sea-seafloor': 'zp',
+  'sea-buoys': 'zo',
+  'sea-tides': 'zn',
+  'sea-state': 'zm',
+  'sea-nav-warnings': 'zl',
+  'sea-tsunami': 'zk',
+  'sea-spills': 'zj',
+  'sea-bathymetry': 'zi',
+  'sea-depth-contours': 'zh',
+  'sea-surface-temperature': 'zg',
+  'sea-temperature-anomaly': 'zf',
+  'sea-ice': 'ze',
+  'sea-chlorophyll': 'zd',
+  'sea-currents': 'zc',
+  'sea-wave-height': 'zb',
+  'sea-salinity': 'za',
+  'sea-level': 'z9',
+  'sea-seamarks': 'z8',
+  'sea-nautical-charts': 'z7',
+  'sea-ocean-names': 'z6',
+  'sea-eez': 'z5',
+  'sea-traffic-density': 'z4',
+  'sea-shipping-lanes': 'z3',
+  'sea-lighthouses': 'z2',
+  'sea-navaids': 'z1',
+  'sea-routing': 'z0',
+  'sea-famous-wrecks': 'yz',
+  'sea-observing': 'yy',
+  'sea-icebergs': 'yx',
+  'sea-security': 'yw',
+  'sea-rescue': 'yv',
+  'sea-protected-areas': 'yu',
+  'sea-marine-life': 'yt',
+  'sea-storm-surge': 'ys',
+  'sea-probe': 'yr',
+  'sea-cyclones': 'yq',
+  'sea-marine-warnings': 'yp',
+  'sea-local-notices': 'yo',
+  'sea-whale-zones': 'yn',
+});
+
+/** The token the next sea layer takes: one below the lowest in use. */
+export function nextSeaLayerStateToken(tokens = SEA_LAYER_STATE_TOKENS) {
+  const size = LAYER_STATE_TOKEN_ALPHABET.length;
+  const value = size * size - 1 - Object.keys(tokens).length;
+  if (value < 0) throw new Error('Sea layer-state token namespace exhausted');
+  return (
+    LAYER_STATE_TOKEN_ALPHABET[Math.floor(value / size)] +
+    LAYER_STATE_TOKEN_ALPHABET[value % size]
+  );
+}
+
+/**
+ * Check the sea token table: sea ids only, counting down from `zz` with no
+ * gap, and never a token the shared ledger has reserved.
+ */
+export function validateSeaLayerStateTokens(
+  tokens = SEA_LAYER_STATE_TOKENS,
+  reservations = LAYER_STATE_TOKEN_RESERVATIONS,
+) {
+  const reserved = new Set(Object.values(reservations || {}));
+  const seen = {};
+  for (const [id, token] of Object.entries(tokens)) {
+    if (!/^sea-[a-z0-9-]+$/.test(id))
+      throw new Error(`Invalid sea layer-state id: ${id}`);
+    if (Object.hasOwn(reservations || {}, id))
+      throw new Error(`Sea layer id is already in the shared ledger: ${id}`);
+    if (token !== nextSeaLayerStateToken(seen))
+      throw new Error(`Sea layer-state token out of order: ${id}`);
+    if (reserved.has(token))
+      throw new Error(`Sea layer-state token is already reserved: ${token}`);
+    seen[id] = token;
+  }
+  return true;
+}
+
+/**
+ * The sea edition's layers as registry entries: all enabled-only, in table
+ * order. The default edition carries none of them, so its registry, its
+ * stored state and its share links are exactly what they were.
+ */
+export function seaLayerStateRegistry(tokens = SEA_LAYER_STATE_TOKENS) {
+  return Object.entries(tokens).map(([id, token]) =>
+    Object.freeze({ id, token, disposition: 'enabled-only' }),
+  );
+}
+
+/**
+ * The shared layers the sea edition's panel has a row for. Written out, as the
+ * edition is above, so that this file runs in isolation;
+ * src/data/seaLayerState.test.mjs holds it in step with
+ * src/layers/marine/panel.js.
+ */
+const SHARED_LAYERS_AT_SEA = new Set([
+  'ais-live-vessels',
+  'earthquakes',
+  'gnss-integrity',
+  'recent-imagery',
+  'telegeography-submarine-cables',
+  'weather-cyclones',
+  'weather-lightning',
+  'weather-radar',
+  'weather-satellite',
+  'wind',
+]);
+
+/**
+ * Whether the running edition offers a layer. The sea edition registers every
+ * shared layer, so that a link reads the same in both editions, but has a row
+ * for only some of them: one switched on without a row could not be switched
+ * off again.
+ */
+export function isLayerOffered(id) {
+  return (
+    !SEA_EDITION_LAYER_STATE ||
+    Object.hasOwn(SEA_LAYER_STATE_TOKENS, id) ||
+    SHARED_LAYERS_AT_SEA.has(id)
+  );
+}
+
+/** What the registry is checked against: the ledger, plus the sea table at sea. */
+const REGISTRY_TOKEN_RESERVATIONS = SEA_EDITION_LAYER_STATE
+  ? Object.freeze({
+      ...LAYER_STATE_TOKEN_RESERVATIONS,
+      ...SEA_LAYER_STATE_TOKENS,
+    })
+  : LAYER_STATE_TOKEN_RESERVATIONS;
+
+/**
  * Canonical serialization registry. Its order, not runtime registration order,
  * owns stable URL ordering.
  */
-export const LAYER_STATE_REGISTRY = Object.freeze([
+const BASE_LAYER_STATE_REGISTRY = Object.freeze([
   Object.freeze({
     id: 'air-quality',
     token: '4',
@@ -723,6 +888,11 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
   }),
 ]);
 
+export const LAYER_STATE_REGISTRY = Object.freeze([
+  ...BASE_LAYER_STATE_REGISTRY,
+  ...(SEA_EDITION_LAYER_STATE ? seaLayerStateRegistry() : []),
+]);
+
 export const REGISTERED_LAYER_IDS = Object.freeze(
   LAYER_STATE_REGISTRY.map((entry) => entry.id),
 );
@@ -823,7 +993,7 @@ export function isExplicitLayerStateOrigin(origin) {
 /** Validate the static registry itself before it is used to seal a manager. */
 export function validateLayerStateRegistry(
   registry = LAYER_STATE_REGISTRY,
-  reservations = LAYER_STATE_TOKEN_RESERVATIONS,
+  reservations = REGISTRY_TOKEN_RESERVATIONS,
 ) {
   if (!Array.isArray(registry) || registry.length === 0) {
     throw new Error('Layer-state registry must be a non-empty array');
@@ -889,6 +1059,7 @@ export function validateLayerStateRegistry(
   return true;
 }
 
+if (SEA_EDITION_LAYER_STATE) validateSeaLayerStateTokens();
 validateLayerStateRegistry();
 
 /** Produce the complete durable default state. */
@@ -910,8 +1081,9 @@ export function normalizeLayerState(candidate) {
       ? input.enabledLayerIds.map(String)
       : [],
   );
-  const enabledLayerIds = REGISTERED_LAYER_IDS.filter((id) =>
-    requestedEnabled.has(id),
+  // A layer the edition does not offer stays off; the rest still applies.
+  const enabledLayerIds = REGISTERED_LAYER_IDS.filter(
+    (id) => requestedEnabled.has(id) && isLayerOffered(id),
   );
   const enabled = new Set(enabledLayerIds);
   const options = Object.fromEntries(

@@ -6,6 +6,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import * as providers from '../../server/providers/live.js';
 import * as portable from '../../src/data/adsbLolFallback.js';
 
+// The vessel test below dials only its own stand-in socket: no other vessel
+// source may start, whatever edition or source list the shell names.
+process.env.AIS_SOURCES = 'aisstream';
+
 function install(plugin, preview = false) {
   const routes = new Map();
   plugin[preview ? 'configurePreviewServer' : 'configureServer']({

@@ -2,9 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
+  accentForVessel,
   accentForVesselType,
   applyVesselOverlayPolicy,
   normalizeVesselType,
+  vesselCss,
   vesselOverlayCohortLimit,
   vesselTypeCss,
 } from './vesselLabels.js';
@@ -45,9 +47,42 @@ test('vessel type CSS and card accents stay paired', () => {
   assert.equal(accentForVesselType('Passenger'), '255, 122, 223');
   assert.equal(accentForVesselType('Fishing'), '124, 255, 155');
   assert.equal(accentForVesselType('Pilot Vessel'), '247, 240, 163');
-  assert.equal(accentForVesselType('Dredger'), '57, 213, 255');
+  // A dredger is a working craft: it left the old catch-all cargo cyan.
+  assert.equal(accentForVesselType('Dredger'), '247, 240, 163');
   assert.equal(accentForVesselType('84'), '255, 179, 71');
   assert.equal(vesselTypeCss('62'), '#ff7adf');
+});
+
+test('every vessel category has its own colour, and an unknown type is not cargo', () => {
+  for (const [type, css, accent] of [
+    ['36', '#c59bff', '197, 155, 255'],
+    ['Pleasure Craft', '#c59bff', '197, 155, 255'],
+    ['35', '#ff6b6b', '255, 107, 107'],
+    ['Search and Rescue', '#ff6b6b', '255, 107, 107'],
+    ['Patrol Vessel', '#ff6b6b', '255, 107, 107'],
+    ['40', '#ffd166', '255, 209, 102'],
+    ['High Speed Craft', '#ffd166', '255, 209, 102'],
+    ['', '#8fb7c9', '143, 183, 201'],
+    ['0', '#8fb7c9', '143, 183, 201'],
+    ['90', '#8fb7c9', '143, 183, 201'],
+    ['Research Vessel', '#8fb7c9', '143, 183, 201'],
+    [undefined, '#8fb7c9', '143, 183, 201'],
+  ]) {
+    assert.equal(vesselTypeCss(type), css, String(type));
+    assert.equal(accentForVesselType(type), accent, String(type));
+  }
+});
+
+test('a vessel record is coloured by its category, AIS class included', () => {
+  const sloop = { type: '', aisClass: 'B', mmsi: '244000001' };
+  assert.equal(vesselCss(sloop), '#c59bff');
+  assert.equal(accentForVessel(sloop), '197, 155, 255');
+  // The type alone cannot know the class, so the record forms are the ones
+  // the chevron and the cards use.
+  assert.equal(vesselTypeCss(sloop.type), '#8fb7c9');
+  assert.equal(vesselCss({ type: '70', aisClass: 'B' }), '#39d5ff');
+  assert.equal(vesselCss(undefined), '#8fb7c9');
+  assert.equal(accentForVessel(null), '143, 183, 201');
 });
 
 test('vessel viewport cohort preserves the shipped 118px grid density', () => {
@@ -81,6 +116,15 @@ test('vessel host policy uses always-on shared fade and protected selected lane'
   assert.equal(selected.protected, true);
   assert.equal(selected.collisionGroup, 'ambient-card');
   assert.equal(selected.maxDistance, Number.POSITIVE_INFINITY);
+  assert.equal(selected.edgeFade, 'keyhole');
+  assert.equal(selected.slides, undefined);
+
+  // The sea edition's selected card moves clear of the HUD, at full strength.
+  const sliding = applyVesselOverlayPolicy({
+    id: 'vessel:3', position, title: 'SLIDING', selected: true, slides: true,
+  });
+  assert.equal(sliding.slides, true);
+  assert.equal(sliding.edgeFade, 'none');
 });
 
 test('vesselLabels cannot resurrect a dedicated renderer', async () => {

@@ -3,6 +3,8 @@ import { applicationHtmlPlugin } from './application-html.js';
 import cesium from 'vite-plugin-cesium';
 import { DEFAULT_ALLOWED_HOSTS, hostCheckPlugin } from './allowedHosts.js';
 import { embedFramingPlugin } from './embed-framing.js';
+import { editionPalettePlugin } from './edition.js';
+import { editionById } from '../src/edition/index.js';
 import { panelBuildPlugin } from './panel.js';
 
 /**
@@ -144,10 +146,16 @@ export function createBrowserViteConfig({
   cesiumToken,
   mapillaryToken,
   host = 'localhost',
-  port = 4173,
+  port,
   allowedHosts = DEFAULT_ALLOWED_HOSTS,
   command,
+  edition,
 } = {}) {
+  // The default edition adds nothing below: no cache, output or CSS options.
+  const product = editionById(edition);
+  const palette = editionPalettePlugin(product.id);
+  const cacheDir =
+    command === 'build' ? product.buildCacheDir : product.devCacheDir;
   return {
     plugins: [
       // First, so every API response, including a Host refusal, carries them.
@@ -155,15 +163,17 @@ export function createBrowserViteConfig({
       // Next, so no provider route answers a Host the server does not allow.
       hostCheckPlugin(),
       cesium(),
-      applicationHtmlPlugin(),
+      applicationHtmlPlugin({ edition: product.id }),
       ...plugins,
       embedFramingPlugin(),
       panelBuildPlugin(),
     ],
     ...(publicDir === undefined ? {} : { publicDir }),
     // A production build must not clean the dependency cache a running dev
-    // server is still serving optimized module URLs from.
-    ...(command === 'build' ? { cacheDir: 'node_modules/.vite-build' } : {}),
+    // server is still serving optimized module URLs from; nor may one
+    // edition's server clean the cache another edition's server is using.
+    ...(cacheDir ? { cacheDir } : {}),
+    ...(palette ? { css: { postcss: { plugins: [palette] } } } : {}),
     optimizeDeps: {
       // First reached through the SDR worker or a dynamic import. Pre-bundle
       // them at startup so first use cannot invalidate already-transformed
@@ -179,7 +189,7 @@ export function createBrowserViteConfig({
     },
     server: {
       host: host || 'localhost',
-      port: parseInt(port, 10) || 4173,
+      port: parseInt(port, 10) || product.defaultPort,
       // A wildcard bind only chooses interfaces; it never disables Vite's
       // Host-header check. LAN hostnames are added explicitly (see
       // build/allowedHosts.js); IP addresses are always accepted.
@@ -197,6 +207,7 @@ export function createBrowserViteConfig({
           // dependency's own dist/ (e.g. node_modules/vite/dist/client),
           // breaking /@vite/client and other dev-client assets.
           `${REPO_ROOT_GLOB}/dist/**`,
+          `${REPO_ROOT_GLOB}/dist-poseidon/**`,
         ],
       },
       // These headers protect the document containing Provider Settings and
@@ -215,7 +226,17 @@ export function createBrowserViteConfig({
       'import.meta.env.MAPILLARY_CLIENT_TOKEN': JSON.stringify(
         mapillaryToken ?? '',
       ),
+      // The page learns its edition here (src/edition/index.js). A bundle
+      // that names none is the default edition's.
+      ...(product.id === 'osiris'
+        ? {}
+        : { 'import.meta.env.GEV_EDITION': JSON.stringify(product.id) }),
     },
-    build: { chunkSizeWarningLimit: 1500 },
+    build: {
+      chunkSizeWarningLimit: 1500,
+      ...(product.buildOutDir === 'dist'
+        ? {}
+        : { outDir: product.buildOutDir }),
+    },
   };
 }

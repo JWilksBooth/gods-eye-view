@@ -543,6 +543,106 @@ export function placementVariants(
   return out;
 }
 
+/**
+ * What a slid card costs: the length of its leader, then how far off-centre it
+ * sits. Closer than its gap, or on top of its own anchor, is the last resort.
+ */
+function slideCost(x, y, { anchorX, anchorY, width, height, gap = 12 }) {
+  const dx = Math.max(x - anchorX, 0, anchorX - (x + width));
+  const dy = Math.max(y - anchorY, 0, anchorY - (y + height));
+  const offCentre =
+    Math.abs(x + width / 2 - anchorX) + Math.abs(y + height / 2 - anchorY);
+  // Coordinates are rounded, so a pixel short of the gap is the gap.
+  const tooNear = Math.max(0, gap - 1 - Math.max(dx, dy));
+  return tooNear * 1e4 + Math.sqrt(dx * dx + dy * dy) + offCentre / 8;
+}
+
+/**
+ * Find the spot nearest to the anchor that is clear of every given rectangle,
+ * for a card whose four ordinary places are all taken. Returns null when the
+ * viewport has no such spot.
+ * @param {object} input As `placementVariants` takes it.
+ * @param {Array<{x:number,y:number,w:number,h:number,hard?:boolean}>} exclusions
+ * @param {boolean} [hardOnly] Avoid only the rectangles marked `hard`.
+ * @returns {object|null} One placement, shaped as `placementVariants` writes it.
+ */
+export function slidePlacement(input, exclusions, hardOnly = false) {
+  const {
+    anchorX,
+    anchorY,
+    width,
+    height,
+    viewportWidth,
+    viewportHeight,
+    gap = 12,
+    leaderOffset = 0,
+    viewportMargin = 4,
+  } = input;
+  const blocks = hardOnly ? exclusions.filter((rect) => rect.hard) : exclusions;
+  // The nearest clear spot always touches something: the card's own gap from
+  // its anchor, or an edge of a rectangle it must avoid.
+  const xs = [anchorX - width / 2, anchorX + gap, anchorX - gap - width];
+  const ys = [anchorY - gap - height, anchorY + gap, anchorY - height / 2];
+  for (const block of blocks) {
+    xs.push(Math.floor(block.x - width), Math.ceil(block.x + block.w));
+    ys.push(Math.floor(block.y - height), Math.ceil(block.y + block.h));
+  }
+  let bestX = 0;
+  let bestY = 0;
+  let best = Number.POSITIVE_INFINITY;
+  for (const wantedX of xs) {
+    const x = Math.round(
+      clampPlacementCoordinate(wantedX, width, viewportWidth, viewportMargin),
+    );
+    for (const wantedY of ys) {
+      const y = Math.round(
+        clampPlacementCoordinate(
+          wantedY,
+          height,
+          viewportHeight,
+          viewportMargin,
+        ),
+      );
+      const cost = slideCost(x, y, input);
+      if (cost >= best) continue;
+      const taken = blocks.some(
+        (block) =>
+          x < block.x + block.w &&
+          x + width > block.x &&
+          y < block.y + block.h &&
+          y + height > block.y,
+      );
+      if (taken) continue;
+      best = cost;
+      bestX = x;
+      bestY = y;
+    }
+  }
+  if (best === Number.POSITIVE_INFINITY) return null;
+  // The leader runs straight up or down to a card that spans its anchor, and
+  // sideways to one that does not.
+  const corner =
+    anchorX < bestX
+      ? 'right'
+      : anchorX > bestX + width
+        ? 'left'
+        : bestY + height <= anchorY
+          ? 'above'
+          : 'below';
+  const offset = Math.round(leaderOffset);
+  return writePlacement(
+    undefined,
+    corner,
+    bestX,
+    bestY,
+    width,
+    height,
+    anchorX,
+    anchorY,
+    corner === 'above' || corner === 'left' ? -offset : offset,
+  );
+}
+
 function drawLeader(
   ctx,
   placement,

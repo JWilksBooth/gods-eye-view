@@ -34,6 +34,8 @@ import { createApplicationGnssIntegrity } from './layers/gnss.js';
 import { createApplicationGhostMaps } from './layers/ghostMaps.js';
 import { createApplicationCables } from './layers/submarineCables.js';
 import { createApplicationStreetLevel } from './layers/streetLevel.js';
+import { createApplicationSeaLayers } from './layers/marine.js';
+import { isSeaEdition } from '../edition/index.js';
 import { createInfrastructureLayers } from '../data/infrastructure.js';
 import { localGeoJsonServices } from './localGeojsonServices.js';
 import { createBhoteKoshiEventLayer } from '../data/bhoteKoshiEvent.js';
@@ -53,6 +55,13 @@ export const APPLICATION_LAYER_METADATA = Object.freeze([
   ...LOCAL_ONLY_LAYER_METADATA,
 ]);
 
+/**
+ * Vessels the sea edition draws at most, where ships are the subject and no
+ * aircraft, traffic or cameras share the globe. The layer's own default is
+ * 12,000; `VITE_AIS_LIVE_MAX_ROWS` overrides both.
+ */
+const SEA_EDITION_VESSEL_ROWS = 30_000;
+
 /** Construct the current catalog without choosing any source provider.
  * Scene engines remain page-owned; layers and classification have this app's lifetime.
  * The manager owns layer destruction, while abort releases classification even if startup fails.
@@ -66,6 +75,7 @@ export function createApplicationCatalog({
   resolveAsset,
   nepalBoundaryResolver,
   streetLevelProviders,
+  seaEdition = isSeaEdition(),
 }) {
   if (!signal?.addEventListener)
     throw new TypeError('An application lifetime signal is required');
@@ -100,7 +110,12 @@ export function createApplicationCatalog({
     });
     const vessels = createApplicationVessels({
       source: sources.vessels,
-      options: vesselOptions,
+      options: seaEdition
+        ? {
+            ...vesselOptions,
+            maxRows: vesselOptions?.maxRows ?? SEA_EDITION_VESSEL_ROWS,
+          }
+        : vesselOptions,
     });
     const installations = createApplicationInstallations({
       surface,
@@ -193,6 +208,11 @@ export function createApplicationCatalog({
         ...createInfrastructureLayers(localGeoJsonServices),
         createApplicationCables({ source: sources.cables }),
         firms,
+        // The sea edition's own layers (src/layers/marine/catalog.js). The
+        // default edition constructs none of them.
+        ...(seaEdition
+          ? createApplicationSeaLayers({ source: sources.marine })
+          : []),
         // Last: the event map reads the layers above through their adapters.
         createApplicationEvents({
           surface,

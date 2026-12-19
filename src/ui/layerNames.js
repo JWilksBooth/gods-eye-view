@@ -6,10 +6,12 @@
  * translate them only at a presentation boundary. The layer panel, the HUD
  * and the voice card name a layer the same way through them.
  *
- * Pure: imports only i18n, no DOM.
+ * Pure: imports only i18n, the edition and the sea layers' own names; no DOM.
  * @module ui/layerNames
  */
+import { isSeaEdition } from '../edition/index.js';
 import { msg, t, translateKnown } from '../i18n/index.js';
+import { SEA_LAYERS } from '../layers/marine/catalog.js';
 
 /** English module names (`layer.name`) by layer id. */
 export const LAYER_NAME_KEYS = Object.freeze({
@@ -47,6 +49,10 @@ export const LAYER_NAME_KEYS = Object.freeze({
   'air-quality': msg('Air quality'),
   directions: msg('Directions'),
   'alpr-cameras': msg('ALPR Cameras'),
+  // The sea edition's layers are named in their own catalog. Osiris has none.
+  ...(isSeaEdition()
+    ? Object.fromEntries(SEA_LAYERS.map((layer) => [layer.id, layer.name]))
+    : {}),
 });
 
 /** The layer panel's own English names, where they differ from the module's. */

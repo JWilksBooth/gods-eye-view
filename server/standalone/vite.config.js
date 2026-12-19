@@ -33,5 +33,8 @@ export default defineConfig(({ command, mode }) => {
     port: process.env.PORT,
     allowedHosts: resolveAllowedHosts(process.env.GEV_ALLOWED_HOSTS),
     command,
+    // The product this server runs: Osiris unless GEV_EDITION names another
+    // (src/edition/index.js). `npm run poseidon` sets it.
+    edition: process.env.GEV_EDITION,
   });
 });

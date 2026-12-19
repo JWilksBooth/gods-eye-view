@@ -23,6 +23,7 @@ export function createLifecycle({
 
   function invalidateAisSession() {
     clearFirstConnectTimer();
+    components.ingestion.forgetNextRequest();
     state.feed.sessionId = ++vesselState._aisSessionSequence;
     state.feed.firstConnectPhase = 'idle';
     state.feed.firstConnectStartedAt = null;
@@ -92,6 +93,7 @@ export function createLifecycle({
     state.trailAbort?.abort();
     state.trailAbort = null;
     clearFirstConnectTimer();
+    components.ingestion.forgetNextRequest();
     state.viewer = null;
     state.feed.enabled = false;
     state.feed.loading = false;
@@ -135,6 +137,12 @@ export function createLifecycle({
     state.trailPositions = [];
     state.trailMmsi = null;
     state.trailBackfillToken = 0;
+    // The filter is the user's setting and outlives the data it applied to.
+    state.categories.lastRows = null;
+    state.categories.lastComplete = true;
+    state.categories.hiddenCounts = new Map();
+    state.categories.counts = new Map();
+    state.categories.countsSignature = '';
   }
   const methods = {
     /** Configure the source before initialization; an active layer keeps its owner. */
@@ -246,6 +254,7 @@ export function createLifecycle({
         state.preRenderRemover();
       }
       resetState();
+      state.categories.listener = null;
     },
   };
 

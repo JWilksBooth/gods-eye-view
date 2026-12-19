@@ -81,6 +81,35 @@ export function createVesselState({ source, services }) {
     /** @type {number} Monotonic token — invalidates in-flight backfill responses */
     trailBackfillToken: 0,
     trailAbort: null,
+    categories: createVesselCategoryState(),
   };
   return vesselState;
+}
+
+/**
+ * The layer row's category filter and legend counts. A vessel in a hidden
+ * group is not held in `records` at all, so everything that reads the store
+ * (drawing, cards, picking, queries, the row's count) leaves it out.
+ */
+export function createVesselCategoryState() {
+  return {
+    /** @type {Set<string>} Group ids (vesselCategories.js) switched off. */
+    hiddenGroups: new Set(),
+    /**
+     * The rows of the last snapshot applied, before the filter, kept so a
+     * change of filter shows at once instead of at the next poll.
+     * @type {Array<Object>|null}
+     */
+    lastRows: null,
+    /** Whether that snapshot was complete. */
+    lastComplete: true,
+    /** @type {Map<string, number>} Category id → vessels of it the filter turned down. */
+    hiddenCounts: new Map(),
+    /** @type {Map<string, number>} Category id → vessels, held or turned down. */
+    counts: new Map(),
+    /** `counts` as text, to tell when the legend has to be redrawn. */
+    countsSignature: '',
+    /** @type {Function|null} The layer panel's redraw callback for this row. */
+    listener: null,
+  };
 }

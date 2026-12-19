@@ -1,5 +1,11 @@
 import * as Cesium from 'cesium';
-import { t, msg } from '../../i18n/index.js';
+import { formatNumber, t, tn, msg } from '../../i18n/index.js';
+import {
+  VESSEL_CATEGORIES,
+  VESSEL_CATEGORY_GROUPS,
+  vesselCategory,
+  vesselCategoryGroup,
+} from '../../data/vesselCategories.js';
 
 // ingestion.js is a portable export (package.json) and writes English labels
 // into state; translate the known ones here, pass anything else through.
@@ -22,6 +28,15 @@ import {
   FOCUS_EVIDENCE_DEV,
 } from './policy.js';
 
+const CATEGORY_GROUP_IDS = VESSEL_CATEGORY_GROUPS.map((group) => group.id);
+
+// Legend tooltips for the categories whose name does not say all they hold.
+const CATEGORY_BLURBS = Object.freeze({
+  recreational: msg(
+    'Sailing and pleasure craft, and Class B vessels that report no type',
+  ),
+});
+
 export function createQueries({
   vesselState,
   services,
@@ -31,6 +46,84 @@ export function createQueries({
 }) {
   const { state } = vesselState;
   const { formatKnots } = services.labels;
+
+  /** Whether a vessel's group is switched on in the layer row. */
+
+  function admitsVessel(record) {
+    const hidden = state.categories.hiddenGroups;
+    return (
+      hidden.size === 0 ||
+      !hidden.has(vesselCategoryGroup(vesselCategory(record)))
+    );
+  }
+
+  function notifyRowControls() {
+    try {
+      state.categories.listener?.();
+    } catch {
+      // A row that fails to redraw must not fail the snapshot being applied.
+    }
+  }
+
+  /**
+   * Note the rows a reconcile is about to apply. A replay re-applies the rows
+   * already noted, so only the tally of turned-down vessels starts over.
+   */
+
+  function beginVesselSnapshot(rows, { complete = true, replay = false } = {}) {
+    const filter = state.categories;
+    if (!replay) {
+      filter.lastRows = Array.isArray(rows) ? rows : null;
+      filter.lastComplete = complete;
+    }
+    filter.hiddenCounts = new Map();
+  }
+
+  /** Tally one vessel the filter turned down, so the legend still counts it. */
+
+  function countHiddenVessel(record) {
+    const counts = state.categories.hiddenCounts;
+    const category = vesselCategory(record);
+    counts.set(category, (counts.get(category) || 0) + 1);
+  }
+
+  /**
+   * Recount the legend: every vessel held plus every one the filter turned
+   * down, by category. The row is redrawn only when a number changed.
+   */
+
+  function recountVesselCategories() {
+    const filter = state.categories;
+    const counts = new Map(filter.hiddenCounts);
+    for (const record of state.records.all) {
+      const category = vesselCategory(record);
+      counts.set(category, (counts.get(category) || 0) + 1);
+    }
+    filter.counts = counts;
+    const signature = VESSEL_CATEGORIES.map(
+      (category) => counts.get(category.id) || 0,
+    ).join(',');
+    if (signature === filter.countsSignature) return;
+    filter.countsSignature = signature;
+    notifyRowControls();
+  }
+
+  /**
+   * Bring the store in line with a changed filter at once, from the rows it
+   * last saw: vessels of a group switched off leave (the selected one is
+   * deselected on its way out), vessels of a group switched on come back.
+   */
+
+  function reapplyVesselFilter() {
+    // Nothing is held, and nothing can be drawn, before the layer has a scene.
+    if (!state.billboardCollection) return;
+    const filter = state.categories;
+    components.snapshots.reconcileVessels(state.viewer, filter.lastRows || [], {
+      complete: filter.lastComplete,
+      replay: true,
+    });
+    state.feed.count = state.records.all.length;
+  }
 
   /**
    * Seconds until the server's next reconnect attempt, or 0 when none is
@@ -166,14 +259,16 @@ export function createQueries({
   /**
    * Map one internal vessel record to a plain JSON-safe analyst record
    * (analyst query engine seam). Pure — no Cesium types. Missing/unknown
-   * fields are null, never NaN/undefined. navStatus is always null: the
-   * /api/vessels proxy does not surface AIS NavigationalStatus, so it
-   * cannot be derived client-side.
+   * fields are null, never NaN/undefined. `category` is a vesselCategories.js
+   * id ('other' for a vessel of no known type); `navStatus` is the AIS
+   * navigational status code, 0 to 14.
    * @param {Object|null|undefined} record - `state.records.byMmsi`/`state.records.all` entry.
    * @returns {{id: string|null, mmsi: string|null, name: string|null,
    *   lat: number|null, lon: number|null, speedKts: number|null,
    *   courseDeg: number|null, shipType: string|null, destination: string|null,
-   *   navStatus: null}}
+   *   navStatus: number|null, category: string|null, callsign: string|null,
+   *   lengthM: number|null, beamM: number|null, draughtM: number|null,
+   *   eta: string|null, aisClass: string|null}}
    */
 
   function mapAnalystRecord(record) {
@@ -194,7 +289,14 @@ export function createQueries({
       courseDeg: num(record?.course),
       shipType: text(record?.type),
       destination: text(record?.destination),
-      navStatus: null,
+      navStatus: Number.isInteger(record?.navStatus) ? record.navStatus : null,
+      category: record ? vesselCategory(record) : null,
+      callsign: text(record?.callsign),
+      lengthM: num(record?.lengthM),
+      beamM: num(record?.beamM),
+      draughtM: num(record?.draughtM),
+      eta: text(record?.eta),
+      aisClass: text(record?.aisClass),
     };
   }
 
@@ -523,6 +625,88 @@ export function createQueries({
         }
       : {}),
 
+    /**
+     * The row's filter chips, one per category group, and its colour legend.
+     * Legend counts are of every vessel received, shown or not; the row's own
+     * count (getStats) is of the vessels shown.
+     * @returns {{chips: Array<Object>, legend: Array<Object>, info: string}}
+     */
+    getRowControls() {
+      const filter = state.categories;
+      const shown = (id) => !filter.hiddenGroups.has(id);
+      let hiddenVessels = 0;
+      for (const count of filter.hiddenCounts.values()) hiddenVessels += count;
+      return {
+        chips: VESSEL_CATEGORY_GROUPS.map((group) => ({
+          id: group.id,
+          label: t(group.label),
+          // The categories a chip switches, as the legend names them.
+          title: VESSEL_CATEGORIES.filter(
+            (category) => category.group === group.id,
+          )
+            .map((category) => t(category.label))
+            .join(', '),
+          active: shown(group.id),
+          params: {
+            categories: CATEGORY_GROUP_IDS.filter((id) =>
+              id === group.id ? !shown(id) : shown(id),
+            ),
+          },
+        })),
+        legend: VESSEL_CATEGORIES.map((category) => ({
+          label: t(category.label),
+          color: category.color,
+          count: filter.counts.get(category.id) || 0,
+          ...(CATEGORY_BLURBS[category.id]
+            ? { blurb: t(CATEGORY_BLURBS[category.id]) }
+            : {}),
+        })),
+        info: hiddenVessels
+          ? tn(
+              hiddenVessels,
+              '{count} vessel hidden by the filter',
+              '{count} vessels hidden by the filter',
+              { count: formatNumber(hiddenVessels) },
+            )
+          : '',
+      };
+    },
+
+    /** The category groups left visible, in `VESSEL_CATEGORY_GROUPS` order. */
+    getParams() {
+      return {
+        categories: CATEGORY_GROUP_IDS.filter(
+          (id) => !state.categories.hiddenGroups.has(id),
+        ),
+      };
+    },
+
+    /**
+     * Show only the given category groups: `{categories: [...]}` lists the
+     * group ids left visible; ids that name no group are ignored.
+     * @returns {boolean} False when `categories` is not a list.
+     */
+    setParams(params = {}) {
+      if (!Array.isArray(params?.categories)) return false;
+      const wanted = new Set(params.categories);
+      const hidden = CATEGORY_GROUP_IDS.filter((id) => !wanted.has(id));
+      const current = state.categories.hiddenGroups;
+      if (
+        hidden.length === current.size &&
+        hidden.every((id) => current.has(id))
+      )
+        return true;
+      state.categories.hiddenGroups = new Set(hidden);
+      reapplyVesselFilter();
+      notifyRowControls();
+      return true;
+    },
+
+    setRowControlsListener(listener) {
+      state.categories.listener =
+        typeof listener === 'function' ? listener : null;
+    },
+
     getStats() {
       const waitingForFirstPosition =
         state.feed.firstConnectPhase === 'loading';
@@ -562,6 +746,14 @@ export function createQueries({
     vesselDatumHeightM,
     reduceVesselSelection,
     normalizeSelectionMmsi,
+    recountVesselCategories,
+    // What reconcileVessels asks of the category filter (snapshotRenderer.js).
+    categoryFilter: Object.freeze({
+      admits: admitsVessel,
+      begin: beginVesselSnapshot,
+      rejected: countHiddenVessel,
+      settle: recountVesselCategories,
+    }),
     methods,
   };
 }

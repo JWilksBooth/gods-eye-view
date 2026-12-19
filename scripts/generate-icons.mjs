@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Renders the home-screen and favicon rasters from `public/logo.svg`.
 //
-// Re-run after changing the logo: `node scripts/generate-icons.mjs`. The output
+// Re-run after changing the logo: `node scripts/generate-icons.mjs`, or
+// `node scripts/generate-icons.mjs poseidon` for the sea edition's mark
+// (`public/poseidon/logo.svg` into `public/poseidon/icons`). The output
 // is committed, because the install icons have to exist in a plain `vite build`
 // and contributors should not need an image toolchain to ship the app.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -13,11 +15,20 @@ const REPO_ROOT = path.resolve(
   fileURLToPath(new URL('.', import.meta.url)),
   '..',
 );
-const LOGO = path.join(REPO_ROOT, 'public', 'logo.svg');
-const OUT_DIR = path.join(REPO_ROOT, 'public', 'icons');
+/** The edition whose mark is rendered; the default edition lives at the root. */
+const EDITION = process.argv[2] === 'poseidon' ? 'poseidon' : 'osiris';
+const PUBLIC_DIR =
+  EDITION === 'poseidon'
+    ? path.join(REPO_ROOT, 'public', 'poseidon')
+    : path.join(REPO_ROOT, 'public');
+const LOGO = path.join(PUBLIC_DIR, 'logo.svg');
+const OUT_DIR = path.join(PUBLIC_DIR, 'icons');
 
-/** `--bg-dark` from src/ui/styles/foundation.css, so the tile matches the app. */
-const BACKGROUND = '#020a04';
+/**
+ * `--bg-dark` from src/ui/styles/foundation.css, so the tile matches the app;
+ * the sea edition's is that colour in its ocean palette (build/edition.js).
+ */
+const BACKGROUND = EDITION === 'poseidon' ? '#010a12' : '#020a04';
 
 /**
  * Fraction of the canvas the mark is allowed to occupy.

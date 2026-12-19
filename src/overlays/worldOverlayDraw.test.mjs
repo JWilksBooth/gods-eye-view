@@ -24,6 +24,7 @@ import {
   tacticalCardRevealAlpha,
   placementVariants,
   roundedRectPath,
+  slidePlacement,
 } from './worldOverlayDraw.js';
 import { createCctvThumbnailOverlayEntry, createFrameSlot } from '../data/cctvCards.js';
 import {
@@ -222,6 +223,72 @@ test('placement variants flip below near the top and stay viewport-clamped', () 
     viewportHeight: 100,
   }, reused), reused);
   assert.equal(reused[0].corner, 'above');
+});
+
+const overlaps = (a, b) =>
+  a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+test('a card that slides takes the nearest spot clear of everything, with its leader on its edge', () => {
+  const input = {
+    anchorX: 500, anchorY: 300, width: 200, height: 100,
+    viewportWidth: 1000, viewportHeight: 600, gap: 15, leaderOffset: 6,
+  };
+  // Nothing in the way: the ordinary place, above.
+  const free = slidePlacement(input, []);
+  assert.deepEqual([free.corner, free.rect], ['above', { x: 400, y: 185, w: 200, h: 100 }]);
+  assert.equal(free.leaderOffset, -6);
+
+  // A wide bar above it, and the text the card may not cover on either side.
+  const above = { x: 0, y: 0, w: 1000, h: 290 };
+  const left = { x: 0, y: 290, w: 470, h: 310, hard: true };
+  const below = { x: 470, y: 420, w: 530, h: 180, hard: true };
+  const slid = slidePlacement(input, [above, left, below]);
+  assert.deepEqual(slid.rect, { x: 470, y: 315, w: 200, h: 100 }, 'below, moved aside');
+  for (const block of [above, left, below]) assert.equal(overlaps(slid.rect, block), false);
+  assert.equal(slid.corner, 'below');
+  assert.deepEqual([slid.leadFromX, slid.leadFromY, slid.leadToX, slid.leadToY], [500, 300, 500, 315]);
+  assert.equal(slid.leaderOffset, 6);
+
+  // Only the text it may not cover counts, when asked so.
+  const hard = slidePlacement(input, [above, left, below], true);
+  assert.deepEqual([hard.corner, hard.rect], ['above', { x: 400, y: 185, w: 200, h: 100 }]);
+
+  // Beside its anchor, the leader runs sideways to the card's nearer edge.
+  const leftOf = slidePlacement(input, [{ x: 480, y: 0, w: 520, h: 600 }]);
+  assert.equal(leftOf.corner, 'left');
+  assert.deepEqual([leftOf.leadToX, leftOf.leadToY], [leftOf.rect.x + 200, 300]);
+  assert.equal(leftOf.leaderOffset, -6);
+  const rightOf = slidePlacement(input, [{ x: 0, y: 0, w: 520, h: 600 }]);
+  assert.equal(rightOf.corner, 'right');
+  assert.deepEqual([rightOf.leadToX, rightOf.leadToY], [rightOf.rect.x, 300]);
+  assert.equal(rightOf.leaderOffset, 6);
+
+  // It lies on its own anchor only when there is nowhere else, and says so when
+  // there is nowhere at all.
+  const boxed = slidePlacement(input, [
+    { x: 0, y: 0, w: 1000, h: 240 }, { x: 0, y: 360, w: 1000, h: 240 },
+    { x: 0, y: 240, w: 380, h: 120 }, { x: 620, y: 240, w: 380, h: 120 },
+  ]);
+  assert.ok(boxed.rect.x <= 500 && boxed.rect.x + 200 >= 500);
+  assert.equal(slidePlacement(input, [{ x: 0, y: 0, w: 1000, h: 600 }]), null);
+});
+
+test('a slid card stays clear and on screen wherever its anchor is', () => {
+  // The four corners of HUD text as the page lays them out at 1280 x 720.
+  const hud = [
+    { x: 30, y: 130, w: 455, h: 132 }, { x: 928, y: 130, w: 322, h: 62 },
+    { x: 30, y: 546, w: 313, h: 62 }, { x: 947, y: 519, w: 303, h: 88 },
+  ].map((rect) => ({ ...rect, hard: true }));
+  for (let anchorX = -40; anchorX <= 1320; anchorX += 34)
+    for (let anchorY = -40; anchorY <= 760; anchorY += 34) {
+      const { rect } = slidePlacement({
+        anchorX, anchorY, width: 345, height: 300,
+        viewportWidth: 1280, viewportHeight: 720, gap: 15,
+      }, hud);
+      const where = `anchor ${anchorX},${anchorY}`;
+      assert.ok(!hud.some((block) => overlaps(rect, block)), where);
+      assert.ok(rect.x >= 4 && rect.y >= 4 && rect.x + 345 <= 1276 && rect.y + 300 <= 716, where);
+    }
 });
 
 test('tactical cards retain vertical-only placement and sprite-edge leaders', () => {

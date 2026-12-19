@@ -113,6 +113,45 @@ test('a server that reports no AI summary gets no place lookups', async (t) => {
   assert.equal(service.calls, 0);
 });
 
+test('a view with nothing to describe is not sent to the model', async (t) => {
+  const sent = [];
+  const service = {
+    configured: async () => true,
+    async summarize(context) {
+      sent.push(context.enabledLayerLabels);
+      return {
+        ok: true,
+        status: 200,
+        data: { summary: 'SHIPS IN OPEN WATER' },
+      };
+    },
+  };
+  const { hud } = createHud(t, service);
+  const shown = () => document.getElementById('hud-summary').textContent;
+  let layers = [];
+  hud._summaryContext = async () => ({
+    placeLabels: [],
+    streetLabels: [],
+    nearbyPlaceLabels: [],
+    enabledLayerLabels: layers,
+  });
+  await hud._updateSummary(false, true);
+  assert.deepEqual(sent, []);
+  assert.equal(shown(), hud._composeSummary(), 'its own line is shown');
+
+  // A layer is switched on, then off again: no older reply is left standing.
+  layers = ['Live Vessels'];
+  hud._markSummaryDirty();
+  await hud._updateSummary(false);
+  assert.deepEqual(sent, [['Live Vessels']]);
+  assert.equal(shown(), 'SHIPS IN OPEN WATER');
+  layers = [];
+  hud._markSummaryDirty();
+  await hud._updateSummary(false);
+  assert.equal(sent.length, 1);
+  assert.equal(shown(), hud._composeSummary());
+});
+
 test('an unconfigured reply stops the lookups for the rest of the page', async (t) => {
   const service = {
     calls: 0,

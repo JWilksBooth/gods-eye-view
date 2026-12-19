@@ -125,6 +125,55 @@ export const FIRST_RUN_MISSIONS = Object.freeze({
   explore: Object.freeze({ kind: 'none' }),
 });
 
+/**
+ * The sea edition's missions (src/ui/templates/welcome-poseidon.html). All are
+ * globe missions over keyless feeds, so each tile delivers on a fresh install.
+ * A layer that only loads zoomed in (pipelines, wrecks) is left out: a first
+ * view from orbit would show it empty.
+ * @type {Readonly<Record<string, object>>}
+ */
+export const SEA_FIRST_RUN_MISSIONS = Object.freeze({
+  'sea-traffic': Object.freeze({
+    kind: 'globe',
+    layerIds: Object.freeze([
+      'ais-live-vessels',
+      'sea-port-traffic',
+      'sea-chokepoints',
+    ]),
+    busyKey: msg('Raising ships and ports…'),
+  }),
+  'sea-seabed': Object.freeze({
+    kind: 'globe',
+    layerIds: Object.freeze([
+      'sea-bathymetry',
+      'telegeography-submarine-cables',
+      'sea-platforms',
+      'sea-wind-farms',
+      'sea-seafloor',
+    ]),
+    busyKey: msg('Sounding the seabed…'),
+  }),
+  'sea-ocean': Object.freeze({
+    kind: 'globe',
+    layerIds: Object.freeze([
+      'sea-surface-temperature',
+      'sea-state',
+      'sea-buoys',
+      'weather-cyclones',
+    ]),
+    busyKey: msg('Reading the ocean…'),
+  }),
+});
+
+/** A launcher tile's mission, from either edition's table. */
+export function firstRunMission(choice) {
+  if (Object.hasOwn(FIRST_RUN_MISSIONS, choice))
+    return FIRST_RUN_MISSIONS[choice];
+  return Object.hasOwn(SEA_FIRST_RUN_MISSIONS, choice)
+    ? SEA_FIRST_RUN_MISSIONS[choice]
+    : undefined;
+}
+
 /*
  * STORAGE ACCESS IS LAZY AND GUARDED — NEVER A DEFAULT PARAMETER.
  *
@@ -272,7 +321,7 @@ export async function runFirstRunChoice(
   choice,
   { setContextMode, setLayerEnabled, flyToGlobe },
 ) {
-  const mission = FIRST_RUN_MISSIONS[choice];
+  const mission = firstRunMission(choice);
   if (!mission) return { ok: false, choice };
   if (mission.kind === 'none') return { ok: true, choice };
   if (mission.kind === 'context') {
@@ -457,7 +506,7 @@ export function initFirstRunExperience({
     if (!status) return;
     if (next)
       status.textContent = t(
-        FIRST_RUN_MISSIONS[choice]?.busyKey || msg('Working…'),
+        firstRunMission(choice)?.busyKey || msg('Working…'),
       );
     else if (status.dataset.sticky !== 'true')
       status.textContent = defaultStatus;
@@ -466,7 +515,7 @@ export function initFirstRunExperience({
   const onChoice = async (event) => {
     if (busy || closing) return;
     const choice = event.currentTarget?.dataset?.firstRunChoice;
-    if (!FIRST_RUN_MISSIONS[choice]) return;
+    if (!firstRunMission(choice)) return;
     if (status) delete status.dataset.sticky;
     setBusy(true, choice);
     let outcome = null;

@@ -4,10 +4,19 @@
  * service.
  */
 
+import { isSeaEdition } from '../edition/index.js';
 import { ToolError } from './catalog.js';
+import { findSeaPlace } from './seaGazetteer.js';
 
 const EARTH_RADIUS_KM = 6371.0088;
 const MAX_RADIUS_KM = 2000;
+/** A geocoder's box this narrow both ways is a point on a label. */
+const POINT_BOX_DEG = 0.01;
+/**
+ * A box this wide is no place's own: it is what a geocoder gives one that
+ * lies on both sides of the antimeridian.
+ */
+const FULL_TURN_DEG = 300;
 
 /** JSON Schema for the `area` argument. */
 export const AREA_SCHEMA = Object.freeze({
@@ -32,10 +41,19 @@ export const AREA_SCHEMA = Object.freeze({
 });
 
 /**
- * Resolve an `area` argument to `{ label, west, south, east, north, center? }`.
- * A box whose west edge exceeds its east edge crosses the antimeridian.
+ * Resolve an `area` argument to `{ label, west, south, east, north, center?,
+ * point? }`. A box whose west edge exceeds its east edge crosses the
+ * antimeridian.
+ *
+ * The sea edition looks a name up among the named waters (seaGazetteer.js)
+ * before the geocoder is asked, and refuses to search a place the geocoder
+ * has no usable extent for. A caller that only needs to know where a place is
+ * passes `needsExtent: false`, and gets any place.
  */
-export async function resolveArea(area, { services, signal } = {}) {
+export async function resolveArea(
+  area,
+  { services, signal, needsExtent = true } = {},
+) {
   const given = ['place', 'bbox', 'lat'].filter((key) => area?.[key] != null);
   if (given.length !== 1)
     throw new ToolError(
@@ -63,6 +81,8 @@ export async function resolveArea(area, { services, signal } = {}) {
       );
     return circleArea(area.lat, area.lon, area.radius_km);
   }
+  const named = isSeaEdition() ? findSeaPlace(area.place) : null;
+  if (named) return waterArea(named, { needsExtent });
   const places = services?.places;
   if (!places)
     throw new ToolError(
@@ -75,11 +95,51 @@ export async function resolveArea(area, { services, signal } = {}) {
       'invalid_arguments',
       `No place matched "${area.place}"; try a more specific name or a bbox`,
     );
-  return {
+  const found = {
     label: place.name || area.place,
     ...place.bounds,
     ...(place.point ? { point: place.point } : {}),
   };
+  return isSeaEdition() && needsExtent ? withExtent(found, area.place) : found;
+}
+
+/**
+ * A named water as an area. Its box is only roughly its shape, which an answer
+ * about everything inside the box says with the name.
+ */
+function waterArea({ name, bounds, point }, { needsExtent }) {
+  return {
+    label: needsExtent ? `${name} (approximate box)` : name,
+    ...bounds,
+    point,
+    approximate: true,
+  };
+}
+
+/** The area a geocoder found for `name`, once there is something to search in. */
+function withExtent(area, name) {
+  const width =
+    area.west <= area.east
+      ? area.east - area.west
+      : area.east + 360 - area.west;
+  const isPoint =
+    width < POINT_BOX_DEG && area.north - area.south < POINT_BOX_DEG;
+  if (!isPoint && width < FULL_TURN_DEG) return area;
+  const at = areaCenter(area);
+  // "Monterey Bay, California": the water before the comma, if it is there.
+  const named = findSeaPlace(name.split(',')[0]);
+  if (named && areaContains(named.bounds, at))
+    return waterArea(named, { needsExtent: true });
+  throw new ToolError(
+    'invalid_arguments',
+    isPoint
+      ? `"${name}" was found only as a point (${at.lat.toFixed(4)}, ` +
+          `${at.lon.toFixed(4)}), not as an area to search; give lat and lon ` +
+          'with radius_km, or a bbox'
+      : `"${name}" was found only as a box all the way round the world; give ` +
+          'a bbox (one whose west edge exceeds its east edge crosses the ' +
+          'antimeridian), or lat and lon with radius_km',
+  );
 }
 
 /**
@@ -122,9 +182,14 @@ export async function resolvePoint(point, { services, signal } = {}) {
   if (point?.place != null && point.lat == null && point.lon == null) {
     const area = await resolveArea(
       { place: point.place },
-      { services, signal },
+      { services, signal, needsExtent: false },
     );
-    return { label: area.label, ...areaCenter(area) };
+    const at = areaCenter(area);
+    // A whole sea has no one place to measure: say where this is in it.
+    const label = area.approximate
+      ? `a point in ${area.label} (${at.lat.toFixed(2)}, ${at.lon.toFixed(2)})`
+      : area.label;
+    return { label, ...at };
   }
   if (point?.place == null && point?.lat != null && point?.lon != null)
     return {

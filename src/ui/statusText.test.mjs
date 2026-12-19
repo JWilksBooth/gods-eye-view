@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setLocale, t } from '../i18n/index.js';
+import { LOCALES } from '../i18n/locale.js';
+import { createMarineSource } from '../layers/marine/source.js';
 import { translateFeedError, translateStatusLine } from './statusText.js';
 
 function inLocale(locale, run) {
@@ -75,6 +77,32 @@ for (const locale of ['es', 'ru']) {
     });
   });
 }
+
+test('sea data that cannot be had reads so in every locale, with its status', async () => {
+  for (const status of [404, 429, 503]) {
+    const source = createMarineSource({
+      fetchImpl: async () => new Response(null, { status }),
+    });
+    const { message } = await source
+      .getDataset('ports')
+      .then(assert.fail, (error) => error);
+    assert.ok(message.endsWith(`(HTTP ${status})`), message);
+    assert.equal(translateFeedError(message), message);
+    for (const locale of LOCALES.filter((code) => code !== 'en')) {
+      inLocale(locale, () => {
+        const shown = translateFeedError(message);
+        assert.doesNotMatch(shown, /Sea data/, `${locale}: ${shown}`);
+        assert.ok(shown.includes(`HTTP ${status}`), `${locale}: ${shown}`);
+      });
+    }
+  }
+  inLocale('de', () => {
+    assert.equal(
+      translateFeedError('Sea data unavailable (HTTP 503)'),
+      'Seedaten nicht verfügbar (HTTP 503)',
+    );
+  });
+});
 
 test('a keyed transit feed without its key reads as a key problem in every locale', () => {
   setLocale('en');

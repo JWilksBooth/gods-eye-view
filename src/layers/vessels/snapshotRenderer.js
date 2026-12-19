@@ -1,4 +1,11 @@
-/** Connect portable vessel reconciliation to scene and selection operations. */
+/**
+ * Connect portable vessel reconciliation to scene and selection operations.
+ *
+ * `filter` is the layer's category filter (queries.js): every path that
+ * applies rows goes through here, so none of them can draw a vessel of a group
+ * the user switched off. `replay` re-applies rows already seen, after the
+ * filter changed.
+ */
 export function createVesselSnapshotRenderer({
   state,
   records,
@@ -6,16 +13,24 @@ export function createVesselSnapshotRenderer({
   tracking,
   selection,
   cards,
+  filter = null,
 }) {
-  function reconcileVessels(viewer, rows, { complete = true } = {}) {
+  function reconcileVessels(
+    viewer,
+    rows,
+    { complete = true, replay = false } = {},
+  ) {
     rendering.ensureCollections(viewer);
     const occluder = rendering.makeOccluder();
+    filter?.begin(rows, { complete, replay });
     records.reconcile(
       rows,
       {
         complete,
         selectedRecord: state.selectedRecord,
         cap: rendering.renderRowLimit(),
+        admit: filter?.admits ?? null,
+        replay,
       },
       {
         add(record) {
@@ -52,8 +67,12 @@ export function createVesselSnapshotRenderer({
         staleSelected(record) {
           cards.updateSelectedVesselHud(record);
         },
+        rejected(record) {
+          filter?.rejected(record);
+        },
       },
     );
+    filter?.settle();
     state.lastVisibilityUpdate = 0;
     rendering.updateVisibility(true);
   }

@@ -28,8 +28,40 @@ test('ais analyst record: full record maps every contract field', () => {
     courseDeg: 214.0,
     shipType: 'Cargo',
     destination: 'OAKLAND',
-    navStatus: null, // /api/vessels does not surface NavigationalStatus
+    // A record whose feed sent none of the AIS detail: unknown is null.
+    navStatus: null,
+    category: 'cargo',
+    callsign: null,
+    lengthM: null,
+    beamM: null,
+    draughtM: null,
+    eta: null,
+    aisClass: null,
   });
+});
+
+test('ais analyst record: AIS detail and the vessel category are carried when known', () => {
+  const r = mapAnalystRecord({
+    ...FULL_RECORD,
+    type: '',
+    navStatus: 5,
+    callsign: 'PBQR',
+    lengthM: 12.5,
+    beamM: 4,
+    draughtM: 1.8,
+    eta: '03-05 06:30',
+    aisClass: 'B',
+  });
+  assert.deepEqual(
+    [r.navStatus, r.callsign, r.lengthM, r.beamM, r.draughtM, r.eta, r.aisClass],
+    [5, 'PBQR', 12.5, 4, 1.8, '03-05 06:30', 'B'],
+  );
+  // No declared type on a Class B transponder reads as recreational.
+  assert.equal(r.category, 'recreational');
+  assert.equal(r.shipType, null);
+  assert.equal(mapAnalystRecord({ ...FULL_RECORD, type: '' }).category, 'other');
+  assert.equal(mapAnalystRecord({ ...FULL_RECORD, navStatus: 0 }).navStatus, 0);
+  assert.equal(mapAnalystRecord(null).category, null);
 });
 
 test('ais analyst record: nameless vessel falls back to mmsi id', () => {

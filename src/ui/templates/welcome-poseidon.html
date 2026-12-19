@@ -1,0 +1,44 @@
+  <!-- The sea edition's first launch (src/edition/index.js names this template
+       in place of welcome.html). Same surface, same show policy and the same
+       controller, src/firstRunExperience.js; only the missions differ. -->
+  <aside id="first-run-launcher" role="dialog" aria-labelledby="first-run-title" aria-describedby="first-run-sea-description" hidden>
+    <div class="first-run-scanline" aria-hidden="true"></div>
+    <header class="first-run-header">
+      <span class="first-run-kicker" data-i18n>THE WATCH · FIRST LAUNCH</span>
+    </header>
+    <h2 id="first-run-title" data-i18n>Choose your first view</h2>
+    <p id="first-run-sea-description" data-i18n>Every ship, port, cable, wreck and wave here comes from a public source, live.</p>
+    <div class="first-run-choices">
+      <button type="button" data-first-run-choice="sea-traffic">
+        <span class="material-symbols-outlined" aria-hidden="true">directions_boat</span>
+        <span><strong data-i18n>SHIPS & PORTS</strong><small data-i18n>Live vessels, the world's ports and its chokepoints</small></span>
+        <span class="material-symbols-outlined first-run-arrow" aria-hidden="true">arrow_forward</span>
+      </button>
+      <button type="button" data-first-run-choice="sea-seabed">
+        <span class="material-symbols-outlined" aria-hidden="true">scuba_diving</span>
+        <span><strong data-i18n>BENEATH THE SURFACE</strong><small data-i18n>Cables, platforms, wind farms and the seafloor</small></span>
+        <span class="material-symbols-outlined first-run-arrow" aria-hidden="true">arrow_forward</span>
+      </button>
+      <button type="button" data-first-run-choice="sea-ocean">
+        <span class="material-symbols-outlined" aria-hidden="true">waves</span>
+        <span><strong data-i18n>THE OCEAN NOW</strong><small data-i18n>Sea temperature, waves, buoys and storms</small></span>
+        <span class="material-symbols-outlined first-run-arrow" aria-hidden="true">arrow_forward</span>
+      </button>
+      <button type="button" class="first-run-explore" data-first-run-choice="explore">
+        <span class="material-symbols-outlined" aria-hidden="true">public</span>
+        <span><strong data-i18n>EXPLORE MANUALLY</strong><small data-i18n>Begin with a clean globe</small></span>
+        <span class="material-symbols-outlined first-run-arrow" aria-hidden="true">arrow_forward</span>
+      </button>
+    </div>
+    <div class="first-run-footer">
+      <label class="first-run-suppress">
+        <input type="checkbox" data-first-run-suppress />
+        <span data-i18n>Don't show this again</span>
+      </label>
+      <button type="button" class="first-run-dismiss" data-first-run-dismiss>
+        <span class="first-run-dismiss-key" data-i18n>ESC to dismiss</span>
+        <span class="first-run-dismiss-touch" data-i18n>DISMISS</span>
+      </button>
+    </div>
+    <p class="first-run-note" data-first-run-status role="status" aria-live="polite" data-i18n>Tip: every layer on the left names its source. Hover a row to see it.</p>
+  </aside>

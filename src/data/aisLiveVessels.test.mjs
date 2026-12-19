@@ -1653,6 +1653,46 @@ for (const card of ['live', 'stale', 'absent', 'covered']) {
   });
 }
 
+test('vessel interaction wire: a ship label wins over a sea feature behind it, a bare feature keeps the click', () => {
+  const id = 'sea:sea-buoys:46026';
+  registerPickOwner('sea-buoys', (pickedId) => pickedId === id);
+  const harness = installWireHarness({ id });
+  const requests = [];
+  harness.windowTarget.addEventListener(WORLD_FOCUS_REQUEST_EVENT, (event) => requests.push(event.detail));
+  try {
+    _setVesselOverlayHostForTest(hostWithCardHit(`vessel:${harness.record.mmsi}`));
+    harness.handler.click({ position: { x: 10, y: 20 } });
+    assert.equal(requests.length, 1, 'the label is what was clicked');
+    _setVesselOverlayHostForTest(hostWithCardHit(null));
+    harness.handler.click({ position: { x: 10, y: 20 } });
+    assert.equal(requests.length, 1);
+    assert.equal(aisLiveVesselsLayer.getSelectedInfo()?.mmsi, harness.record.mmsi, 'the selection stays');
+  } finally {
+    _setVesselOverlayHostForTest(null);
+    harness.cleanup();
+    unregisterPickOwner('sea-buoys');
+  }
+});
+
+for (const [beneath, picked] of [['a ship', { id: makeRecord().mmsi }], ['open water', undefined]]) {
+  test(`vessel interaction wire: a sea card painted over ${beneath} takes the click`, () => {
+    const harness = installWireHarness(picked);
+    const requests = [];
+    harness.windowTarget.addEventListener(WORLD_FOCUS_REQUEST_EVENT, (event) => requests.push(event.detail));
+    const host = hostWithCardHit(null);
+    host.hitTest = () => ({ sourceId: 'sea:sea-buoys:selected', entryId: 'sea-card:sea-buoys:46026' });
+    _setVesselOverlayHostForTest(host);
+    try {
+      harness.handler.click({ position: { x: 10, y: 20 } });
+      assert.equal(requests.length, 0, 'no ship is flown to');
+      assert.equal(aisLiveVesselsLayer.getSelectedInfo()?.mmsi, harness.record.mmsi, 'nor is the selection dropped');
+    } finally {
+      _setVesselOverlayHostForTest(null);
+      harness.cleanup();
+    }
+  });
+}
+
 test('vessel card policy: only MMSI-keyed cards publish a hit rect', () => {
   const keyed = applyVesselOverlayPolicy(buildVesselCard(makeRecord()));
   assert.equal(keyed.interactive, true);

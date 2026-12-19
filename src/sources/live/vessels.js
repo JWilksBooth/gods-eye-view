@@ -1,6 +1,37 @@
 import { coordinates, epoch, finite, LiveSourceError } from './contract.js';
 
-/** AIS positions are sea-surface observations; heading and course are distinct. */
+/** A size in metres, or null when the row has none (AIS sends zero for unset). */
+function metres(value) {
+  const number = finite(value);
+  return number != null && number > 0 ? number : null;
+}
+
+/** AIS navigational status 0 to 14, or null; 15 is "not defined". */
+function navigationalStatus(value) {
+  const status = finite(value);
+  return Number.isInteger(status) && status >= 0 && status <= 14
+    ? status
+    : null;
+}
+
+/** An arrival time as the server writes it, 'MM-DD HH:MM' UTC, or ''. */
+function etaText(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return /^\d{2}-\d{2} \d{2}:\d{2}$/.test(text) ? text : '';
+}
+
+function aisClass(value) {
+  const text = String(value || '').toUpperCase();
+  return text === 'A' || text === 'B' ? text : '';
+}
+
+/**
+ * AIS positions are sea-surface observations; heading and course are distinct.
+ * The static details (call sign, size, ETA, AIS class) and the navigational
+ * status are unknown, '' or null, on rows from a server that does not send them.
+ * `feed` names the provider this vessel's row came from when the server runs
+ * more than one ('' otherwise).
+ */
 export function normalizeVesselObservation(row, reference = null) {
   const id = String(row?.mmsi || row?.input_identifier || '').trim();
   const latitude = finite(row?.lat),
@@ -23,7 +54,20 @@ export function normalizeVesselObservation(row, reference = null) {
       epoch(row.last_position_epoch, 1000) ??
       epoch(Date.parse(row.last_position_UTC)),
     altitudeDatum: 'sea-surface',
+    callsign: String(row.callsign || ''),
+    navStatus: navigationalStatus(row.nav_status),
+    lengthM: metres(row.length),
+    beamM: metres(row.beam),
+    draughtM: metres(row.draught),
+    eta: etaText(row.eta),
+    aisClass: aisClass(row.ais_class),
+    feed: feedName(row.source),
   };
+}
+
+/** A provider's name as a server row carries it, bounded for a card line. */
+function feedName(value) {
+  return typeof value === 'string' ? value.trim().slice(0, 48) : '';
 }
 
 export function vesselSnapshot(
@@ -72,6 +116,8 @@ export function vesselSnapshot(
       typeof payload?.status === 'string' ? payload.status : null,
     lastMessageAt: payload?.lastMessageAt ?? null,
     nextAttemptAt: finite(payload?.nextAttemptAt),
+    // In how long more vessels are due, from a server that knows; else null.
+    askAgainMs: finite(payload?.askAgainMs),
     silentForMs: finite(payload?.silentForMs),
     reconnectAttempt: finite(payload?.reconnectAttempt),
     rawRowCount: rows.length,

@@ -786,6 +786,7 @@
   "src/layers/transit/testing.js",
   "src/layers/transit/viewport.js",
   "src/layers/transit/lifecycle.test.mjs",
+  "scripts/qa-poseidon.mjs",
   "scripts/qa-transit.mjs",
   "scripts/qa-transit-heading.mjs",
   "src/tooling/transitProvider.test.mjs",

@@ -198,11 +198,21 @@ export function createVesselSource({
           error: 'feed down',
           closed: 'feed disconnected',
         };
-        error.message = reasons[payload?.status] || error.message;
+        // A server running several vessel sources says why none answers.
+        const reason =
+          typeof payload?.error === 'string' ? payload.error.trim() : '';
+        error.message =
+          reasons[payload?.status] || reason.slice(0, 120) || error.message;
         throw error;
       }
+      // The body names the sources in full ("Open Waters · Digitraffic"); a
+      // header can only carry the ASCII form.
+      const named =
+        typeof payload?.source === 'string' ? payload.source.trim() : '';
       return {
-        ...vesselSnapshot(payload, { source: feedSource(response, 'Vessels') }),
+        ...vesselSnapshot(payload, {
+          source: named.slice(0, 80) || feedSource(response, 'Vessels'),
+        }),
         status: response.status,
       };
     },

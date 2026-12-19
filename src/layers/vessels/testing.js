@@ -67,6 +67,8 @@ export function createTesting({
     state.feed.firstConnectDeadline = options.firstConnectDeadline ?? null;
     state.interactionHandlerFactory = options.interactionHandlerFactory || null;
     state.interactionKeyTarget = options.interactionKeyTarget || null;
+    // The records arrived without a reconcile, which is what counts them.
+    components.queries.recountVesselCategories();
   }
 
   /** Inject a host recorder for lifecycle/contract tests; null restores production. */

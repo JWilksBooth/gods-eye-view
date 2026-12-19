@@ -59,6 +59,9 @@ jobs:
       - name: Build production bundle
         run: npm run build
 
+      - name: Build the sea edition
+        run: npm run poseidon:build
+
   street-level-browser:
     # Hermetic: every Mapillary request is answered from fixtures, so the
     # dummy token below never leaves the page.

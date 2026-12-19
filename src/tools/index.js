@@ -3,6 +3,7 @@
  * surface that exposes them. See docs/TOOLS.md.
  */
 
+import { activeEdition } from '../edition/index.js';
 import {
   aircraftInArea,
   findAircraft,
@@ -44,6 +45,9 @@ import {
 } from './queries/mobility.js';
 import { placesNearby, planRoute, searchPlaces } from './queries/places.js';
 import { panelRequest } from './queries/panelRequest.js';
+import { showToolFor } from './queries/editionShare.js';
+import { seaTools } from './queries/sea.js';
+import { getUsCyclones } from './queries/seaHazards.js';
 import { showInOsiris } from './queries/share.js';
 import { findAlprCameras } from './queries/surveillance.js';
 import {
@@ -133,3 +137,44 @@ export const coreTools = Object.freeze([
   showInOsiris,
   panelRequest,
 ]);
+
+/**
+ * The Core tools the sea edition keeps: ships and their tracks, seabed
+ * cables, storms, the earthquakes tsunamis come from, weather maps, recent
+ * satellite imagery and the height of the ground (0 over the sea, whose depth
+ * get_sea_conditions gives).
+ */
+const SEA_EDITION_CORE_TOOLS = Object.freeze([
+  'vessels_in_area',
+  'find_vessel',
+  'get_vessel_track',
+  'find_submarine_cables',
+  'get_cyclones',
+  'get_earthquakes',
+  'get_weather_map',
+  'get_recent_imagery',
+  'get_terrain_height',
+]);
+
+/**
+ * The tools an edition offers, for whoever composes a catalog. The default
+ * edition offers `coreTools`, the very list. The sea edition offers every
+ * sea tool, the Core tools above (the cyclone tool saying which basins it
+ * covers), and the show tool under its own name with the panel request its
+ * globe panel loads the app through.
+ *
+ * The edition is an option so one process can describe either; a view's sea
+ * layers still need the process itself to run as the sea edition
+ * (src/data/layerState.js registers them at import).
+ */
+export function toolsForEdition({ edition = activeEdition() } = {}) {
+  if (!edition.seaOnly) return coreTools;
+  return Object.freeze([
+    ...seaTools,
+    ...coreTools
+      .filter((tool) => SEA_EDITION_CORE_TOOLS.includes(tool.name))
+      .map((tool) => (tool === getCyclones ? getUsCyclones : tool)),
+    showToolFor(edition),
+    panelRequest,
+  ]);
+}

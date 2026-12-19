@@ -1,3 +1,5 @@
+import { isSeaEdition } from '../edition/index.js';
+
 const STYLE_KEYS = Object.freeze({
   1: 'normal',
   2: 'retro',
@@ -15,12 +17,16 @@ const STYLE_KEYS = Object.freeze({
  * @param {Document} options.documentRef Keyboard event target.
  * @param {HTMLElement} options.searchInput Additional editing target.
  * @param {object} options.actions Existing application operations.
+ * @param {boolean} [options.streetCameras] Whether C turns the street cameras
+ *   on and off. The sea edition has no panel for them, so nothing there would
+ *   say they are on or turn them off.
  * @returns {{destroy: Function}} Synchronous, idempotent listener cleanup.
  */
 export function bindApplicationShortcuts({
   documentRef,
   searchInput,
   actions,
+  streetCameras = !isSeaEdition(),
 }) {
   const onKeyDown = (event) => {
     const isFormControl =
@@ -36,7 +42,7 @@ export function bindApplicationShortcuts({
     if (key === 'v') actions.toggleCleanView();
     if (key === 'f') actions.toggleLayers();
     if (key === 'd') actions.cycleDetection();
-    if (key === 'c') actions.toggleCctv();
+    if (key === 'c' && streetCameras) actions.toggleCctv();
     if (key === 'g') actions.toggleGridView();
   };
   documentRef.addEventListener('keydown', onKeyDown);

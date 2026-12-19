@@ -46,7 +46,7 @@ class Element {
   }
 }
 
-function shortcuts() {
+function shortcuts(options = {}) {
   const documentRef = new Element();
   const searchInput = new Element();
   const calls = [];
@@ -68,6 +68,7 @@ function shortcuts() {
     documentRef,
     searchInput,
     actions,
+    ...options,
   });
   const press = (key, target = new Element(), rest = {}) =>
     documentRef.emit('keydown', { key, target, ...rest });
@@ -101,6 +102,12 @@ test('letter shortcuts retain uppercase handling and existing actions', () => {
       'toggleGridView',
     ].map((name) => [name]),
   );
+});
+
+test('C does nothing in an edition without street cameras', () => {
+  const f = shortcuts({ streetCameras: false });
+  for (const key of ['c', 'C', 'h']) f.press(key);
+  assert.deepEqual(f.calls, [['toggleHud']]);
 });
 
 for (const tag of ['INPUT', 'SELECT', 'TEXTAREA']) {

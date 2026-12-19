@@ -20,6 +20,7 @@ import { createAlertsSource } from '../layers/alerts/source.js';
 import { createStreamSource } from '../layers/streams/source.js';
 import { createInstallationSource } from '../layers/installations/source.js';
 import { createLaunchSource } from '../layers/launches/source.js';
+import { createMarineSource } from '../layers/marine/source.js';
 import { createWfigsPerimeterSource } from '../layers/perimeters/source.js';
 import { createRadioSource } from '../layers/radio/source.js';
 import { createBundledCableSource } from '../layers/submarineCables/bundledSource.js';
@@ -77,6 +78,8 @@ export function createToolServices({ fetchImpl, appUrl, panelKey }) {
     wind: createWindSource({ fetchImpl }),
     imagery: createImageryService({ fetchImpl }),
     cables: createBundledCableSource({ fetchImpl }),
+    // The sea datasets behind `/api/marine`, which the sea tools read.
+    marine: createMarineSource({ fetchImpl }),
     alpr: createAlprTileSource({ tileFetchImpl: fetchImpl }),
     infrastructure: createInfrastructureSource({ fetchImpl }),
     events: createEventPackSource({ fetchImpl }),

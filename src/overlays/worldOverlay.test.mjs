@@ -1423,6 +1423,43 @@ test('a placement is only ever kept under chrome that composites ABOVE the host'
     'chrome below the host keeps an absolute veto');
 });
 
+test('a card that slides is painted beside the HUD text that takes all its places', () => {
+  const paintedAt = (occluders, overrides) => {
+    const env = installMockEnvironment({ width: 400, height: 300, dpr: 1, occluders });
+    initWorldOverlay(env.viewer);
+    setOverlayEntries('sea', [selectedEntry('PORT', overrides)]);
+    env.postRender.raise();
+    const rect = getOverlayPaintRect('sea', 'PORT');
+    const at = rect && { x: rect.x, y: rect.y, w: rect.w, h: rect.h };
+    env.cleanup();
+    return at;
+  };
+  const clearOf = (rect, { left, top, width, height }) =>
+    rect.x >= left + width || rect.x + rect.w <= left ||
+    rect.y >= top + height || rect.y + rect.h <= top;
+
+  // HUD text in a band across the anchor, taller than any ordinary place.
+  const band = { left: 40, top: 60, width: 320, height: 180 };
+  const text = { selector: '.hud-top-left', parent: '#intel-hud', rect: band };
+  assert.equal(paintedAt([text]), null, 'an ordinary card gives way');
+  const slid = paintedAt([text], { slides: true });
+  assert.ok(slid, 'a card that slides is still there');
+  assert.ok(clearOf(slid, band), `painted at ${JSON.stringify(slid)}`);
+
+  // A panel above the host is avoided too while there is room beside both...
+  const upper = { left: 0, top: 0, width: 400, height: 60 };
+  const panel = { id: 'left-panel-stack', rect: upper };
+  const lower = paintedAt([text, panel], { slides: true });
+  assert.ok(clearOf(lower, band) && clearOf(lower, upper));
+  // ...and covers the card when there is not: the HUD text still never does.
+  const everything = { id: 'left-panel-stack', rect: { left: 0, top: 0, width: 400, height: 300 } };
+  assert.ok(clearOf(paintedAt([text, everything], { slides: true }), band));
+
+  // With HUD text everywhere, it gives way like any other.
+  const full = { left: 0, top: 0, width: 400, height: 300 };
+  assert.equal(paintedAt([{ ...text, rect: full }], { slides: true }), null);
+});
+
 test('cockpit keeps its cards and its detection lane, and hides only the tracked readout', () => {
   // Cockpit-shaped fixture: the two solid cockpit windows at their shipped
   // bounded geometry (min(340px, 28vw) wide, min(42vh, 410px) tall), bottom

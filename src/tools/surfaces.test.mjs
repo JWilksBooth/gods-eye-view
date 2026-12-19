@@ -6,8 +6,10 @@ import {
   composeCatalog,
   coreTools,
   defineTool,
+  toolsForEdition,
   toolsForSurface,
 } from './index.js';
+import { EDITIONS } from '../edition/index.js';
 
 const names = (tools) => tools.map((tool) => tool.name);
 
@@ -51,8 +53,12 @@ test('overrides turn a tool on or off for one surface', () => {
   );
 });
 
-test('every table entry names a core tool and a known surface', () => {
-  const names = new Set(coreTools.map((tool) => tool.name));
+test('every table entry names a tool some edition has and a known surface', () => {
+  const names = new Set(
+    Object.values(EDITIONS)
+      .flatMap((edition) => toolsForEdition({ edition }))
+      .map((tool) => tool.name),
+  );
   for (const [name, entry] of Object.entries(TOOL_SURFACES)) {
     assert.ok(names.has(name), name);
     for (const key of Object.keys(entry))

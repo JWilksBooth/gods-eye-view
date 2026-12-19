@@ -173,6 +173,82 @@ test('vessel identity, opaque reference and heading/course remain distinct, unkn
   );
 });
 
+test('AIS detail reaches the vessel observation, and is unknown on rows without it', () => {
+  const detail = (row) => {
+    const record = normalizeVesselObservation({
+      mmsi: '123456789',
+      lat: 30,
+      lon: -97,
+      ...row,
+    });
+    return [
+      record.callsign,
+      record.navStatus,
+      record.lengthM,
+      record.beamM,
+      record.draughtM,
+      record.eta,
+      record.aisClass,
+    ];
+  };
+  // A row from a server that sends none of it, as older servers do.
+  assert.deepEqual(detail({}), ['', null, null, null, null, '', '']);
+  assert.deepEqual(
+    detail({
+      callsign: 'PBQR',
+      nav_status: 5,
+      length: 180,
+      beam: 26,
+      draught: 7.8,
+      eta: '03-05 06:30',
+      ais_class: 'A',
+    }),
+    ['PBQR', 5, 180, 26, 7.8, '03-05 06:30', 'A'],
+  );
+  // Status 0 is "under way using engine": a reading, not a missing value.
+  assert.equal(detail({ nav_status: 0 })[1], 0);
+  assert.equal(detail({ nav_status: '8' })[1], 8);
+  // Nulls and AIS's own "not available" values stay unknown.
+  assert.deepEqual(
+    detail({
+      callsign: null,
+      nav_status: null,
+      length: null,
+      beam: 0,
+      draught: '',
+      eta: null,
+      ais_class: null,
+    }),
+    ['', null, null, null, null, '', ''],
+  );
+  // Anything that is not what the server writes is dropped, never thrown on.
+  assert.deepEqual(
+    detail({
+      callsign: 0,
+      nav_status: 15,
+      length: -4,
+      beam: 'wide',
+      draught: Number.NaN,
+      eta: 'tomorrow',
+      ais_class: 'C',
+    }),
+    ['', null, null, null, null, '', ''],
+  );
+  assert.deepEqual(
+    detail({
+      nav_status: 2.5,
+      length: {},
+      beam: [],
+      draught: true,
+      eta: 305,
+      ais_class: {},
+    }),
+    ['', null, null, null, null, '', ''],
+  );
+  assert.equal(detail({ ais_class: 'b' })[6], 'B');
+  assert.equal(detail({ eta: ' 12-31 23:59 ' })[5], '12-31 23:59');
+});
+
 test('construction is inert; adapters preserve routes, viewport query, cache epoch and history datum', async () => {
   const requests = [];
   const fetchImpl = async (url, init) => {

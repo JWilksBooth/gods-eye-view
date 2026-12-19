@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="logo-title">
+  <title id="logo-title">Poseidon</title>
+  <defs>
+    <radialGradient id="depth" cx="50%" cy="34%" r="72%">
+      <stop offset="0" stop-color="#0d4a6b"/>
+      <stop offset="0.62" stop-color="#062338"/>
+      <stop offset="1" stop-color="#010a12"/>
+    </radialGradient>
+    <clipPath id="porthole">
+      <circle cx="256" cy="256" r="225"/>
+    </clipPath>
+  </defs>
+  <circle cx="256" cy="256" r="232" fill="url(#depth)" stroke="#19d3ff" stroke-width="14"/>
+  <g clip-path="url(#porthole)" fill="none" stroke-linecap="round">
+    <path d="M24 372 q29 -26 58 0 t58 0 t58 0 t58 0 t58 0 t58 0 t58 0 t58 0" stroke="#19d3ff" stroke-width="10" opacity="0.85"/>
+    <path d="M-5 414 q29 -24 58 0 t58 0 t58 0 t58 0 t58 0 t58 0 t58 0 t58 0 t58 0" stroke="#0e8fb4" stroke-width="10" opacity="0.8"/>
+    <path d="M24 456 q29 -22 58 0 t58 0 t58 0 t58 0 t58 0 t58 0 t58 0 t58 0" stroke="#0a5f7c" stroke-width="10" opacity="0.75"/>
+  </g>
+  <g fill="none" stroke="#010a12" stroke-width="40" stroke-linecap="round" stroke-linejoin="round" opacity="0.55">
+    <path d="M256 118 V436"/>
+    <path d="M160 150 V206 Q160 270 256 270 Q352 270 352 206 V150"/>
+  </g>
+  <g fill="none" stroke="#c9f6ff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 118 V436"/>
+    <path d="M160 150 V206 Q160 270 256 270 Q352 270 352 206 V150"/>
+    <path d="M214 322 H298"/>
+  </g>
+  <g fill="#c9f6ff" stroke="#c9f6ff" stroke-width="8" stroke-linejoin="round">
+    <path d="M256 62 L288 124 H224 Z"/>
+    <path d="M160 100 L188 156 H132 Z"/>
+    <path d="M352 100 L380 156 H324 Z"/>
+  </g>
+</svg>
