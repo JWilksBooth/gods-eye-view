@@ -48,7 +48,12 @@ export async function resolveViewArguments(args, { services, signal, tools }) {
     : { ...base.camera, ...args.camera };
   let label = null;
   if (args.area) {
-    const area = await resolveArea(args.area, { services, signal });
+    // A camera can look at a place of any size, so a point will do.
+    const area = await resolveArea(args.area, {
+      services,
+      signal,
+      needsExtent: false,
+    });
     label = area.label;
     const framed = cameraForArea(area);
     // A tilted view of an area looks at its center from behind, unless the

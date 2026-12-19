@@ -1,0 +1,33 @@
+/*
+ * Poseidon, the sea edition. This sheet is linked only by the sea edition's
+ * document (build/edition.js); the default edition never loads it.
+ *
+ * Colour is not set here: the build repaints the shared stylesheets in the
+ * ocean palette. What is here is what the sea edition leaves out, and the few
+ * surfaces that are its own.
+ */
+
+/* Surfaces with no sea layer behind them: street cameras, street-level
+   imagery, the regional news desk, the aircraft and space context rail, and
+   the scene library, whose scenes are made of those. */
+:root[data-edition='poseidon'] #camera-quick-panel,
+:root[data-edition='poseidon'] #cctv-panel,
+:root[data-edition='poseidon'] #street-level-panel,
+:root[data-edition='poseidon'] #live-ops-panel,
+:root[data-edition='poseidon'] #global-context-panel,
+:root[data-edition='poseidon'] #scene-panel,
+:root[data-edition='poseidon'] #traffic-sync-chip,
+:root[data-edition='poseidon'] #cctv-sync-chip {
+  display: none !important;
+}
+
+/* The sea panel is long: some fifty rows in nine groups. Give its headings
+   room so a group reads as a group. */
+:root[data-edition='poseidon'] .data-layer-group-heading {
+  margin-top: 10px;
+  letter-spacing: 0.14em;
+}
+
+:root[data-edition='poseidon'] .data-layer-group-heading:first-child {
+  margin-top: 0;
+}

@@ -1,5 +1,88 @@
 # Osiris Current State
 
+## Poseidon, the sea edition — December 18, 2026
+
+One engine now builds two editions. `src/edition/index.js` (portable) holds
+each edition's name, wordmark, tagline, palette, port, MCP name and HUD
+wording; the edition is chosen once per process (`GEV_EDITION` on the server,
+a Vite define and `data-edition` on `<html>` in the page) and never changes
+while it runs. `npm run poseidon` (`vite.poseidon.config.js`, port 4180, its
+own Vite cache and `dist-poseidon` build folder) starts the sea edition;
+`npm run dev` starts Osiris as before. Sea layers are constructed only in the
+sea edition (`src/app/layers/marine.js`), and the sea-only code paths in the
+vessel layer, tools and voice are gated on `isSeaEdition()`.
+
+Sea data comes through one route. `GET /api/marine/<dataset>`
+(`server/providers/marine.js`, adapters in `server/providers/marine/datasets`)
+serves 52 public feeds normalized to one feature record, each cached on its
+own cadence by a store that owns its refreshes: a request that leaves does not
+cancel a whole-world download, and a failed feed keeps serving its last good
+answer marked stale. A load that suddenly holds nothing does not replace what
+is in hand, nor does one that missed some of its sources while the whole one is
+recent; where the sources can be told apart (tsunami centers, weather warnings,
+broadcast warnings, Coast Guard notices) the news of one is served at once
+beside what the silent one said last. A lesser answer says `partial`, and a
+fault that stays is asked about less and less often. A host that answers 429 is
+asked nothing more, by any dataset, for as long as it says, a quarter of an hour
+at most, and a request that finds a refresh slow gets the answer in hand after
+four seconds, marked `refreshing`. Large datasets answer for a
+`bbox`; a few answer for a point or an id. The Osiris server has no such route.
+`src/layers/marine/catalog.js` describes 49 sea layers as data
+(31 drawn from features, 18 from the providers' own imagery); two generic
+renderers draw any descriptor, and `panel.js` orders the panel's nine groups.
+Zoom-scoped layers load what is in view once the camera is regional; the sea
+probe answers for one picked point; tide stations and marine warnings fetch
+detail when selected. One imagery choice may draw a second service with it
+(`also`), as shipping density does for European and US waters. Sea layers take
+share-link tokens from their own table,
+`SEA_LAYER_STATE_TOKENS` in `src/data/layerState.js`, counting down from
+`zz`; the shared ledger is untouched.
+
+Vessels have categories in both editions (`src/data/vesselCategories.js`):
+nine, in six filter groups the vessel row switches, and cards show the size,
+call sign, status and ETA a feed sends. In the sea edition the vessel route runs
+several sources (`server/providers/vessels/sources`): AISStream, Open Waters
+(world tiles plus an exact query for the area in view), Digitraffic, operator
+ferry feeds, and, when configured, BarentsWatch and an NMEA receiver, planned
+by `AIS_SOURCES`. They write one store, an exact fix is never replaced by a
+coarse one, each row names its feed, and `/api/vessels` adds a `sources`
+status list. The area the page polls for (`lat`, `lon`, `radius_km`) is
+taken as the focus for the exact query, from same-site requests only. While
+more vessels are on their way (a source still connecting, the first round of
+world tiles, an area not yet answered) the answer carries `askAgainMs`, and
+the page and the maritime tools ask again then instead of at the next minute
+poll; an area in view is refreshed about every 12 seconds. A tool asks a few
+times at most and then says that more ships are still arriving
+(`still_arriving`); since the server follows one area at a time, the sea
+edition's tools take area questions one after another. With AISStream
+alone, Osiris's default, there is nothing more to wait for and the page keeps
+its minute poll. In both editions vessels inside the area are never crowded out
+by `maxRows`, which is 30,000 in the sea edition unless
+`VITE_AIS_LIVE_MAX_ROWS` sets it.
+
+A click on the globe goes to the topmost painted card or label first, so a ship
+label wins over a sea mark behind it and a sea card over a ship beneath it, and
+one sea card is open at a time. A world-overlay entry may say `slides`: when the
+HUD's text and the panels take all four of its ordinary places, it moves to the
+nearest clear spot (`slidePlacement`) instead of not painting. In the sea
+edition the selected card does, a ship's included, and it does not fade at the
+edge of the view.
+
+The HUD's AI summary says less that is not there, in both editions: layers that
+are on, healthy and empty are left out of what the model is told, a view with
+neither a place nor a layer is not sent to it, and a summary that calls a feed
+stale, degraded, loading or unavailable while no feed is in trouble is dropped
+for the HUD's own line (one that hid such a state already was). In the sea
+edition that line names the water the camera is over (`waterAt` in
+`src/hudLocality.js`, from the named waters of `src/tools/seaGazetteer.js`)
+where Osiris names the nearest city landmark.
+
+The sea edition has its own MCP server name and tool set (`npm run
+poseidon:mcp`), its own credits (`src/data/seaDataCredits.js`) and its own
+welcome card. `docs/POSEIDON.md` is the guide; `DATA_SOURCES.md` lists the
+licences, several of which are non-commercial. `npm run qa:poseidon` checks the
+running app in a real browser and takes the guide's pictures.
+
 ## Alerts layer — November 1, 2026
 
 The Alerts layer (`alerts`, token `7`, enabled-only; Events group) shows
@@ -5477,7 +5560,7 @@ and unreachable upstream (502/504) separately from road geometry.
   warm vessels survive later zero-position refreshes as stale/degraded data,
   while disable/re-enable owns a new timer and superseded responses remain
   inert.
-- Client render cap `VITE_AIS_LIVE_MAX_ROWS` (default 12,000); type-colored ship icons (tanker/cargo/passenger/fishing/tug); screen-space label clustering caps active labels at `VITE_AIS_LIVE_LABEL_MAX_ROWS` (default 900).
+- Client render cap `VITE_AIS_LIVE_MAX_ROWS` (default 12,000; 30,000 in Poseidon); type-colored ship icons (tanker/cargo/passenger/fishing/tug); screen-space label clustering caps active labels at `VITE_AIS_LIVE_LABEL_MAX_ROWS` (default 900).
 - Click-to-inspect wired into the voice context store.
 
 ### Voice Control (June 2026)

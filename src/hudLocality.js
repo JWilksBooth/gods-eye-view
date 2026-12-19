@@ -45,16 +45,17 @@ function coordinateTag(value, positive, negative) {
 /**
  * Build the locality tag for the HUD summary line.
  *
- * @param {{poi: string, city: string, distKm: number}|null|undefined} nearest
+ * @param {{poi: string, city: string, distKm: number}|{water: string}|null|undefined} nearest
  *   Closest catalogued POI with its great-circle distance, or null when the
- *   catalogue is empty.
+ *   catalogue is empty; in the sea edition the water the camera is over
+ *   (`waterAt`).
  * @param {number} latDeg Camera latitude in decimal degrees.
  * @param {number} lonDeg Camera longitude in decimal degrees.
  * @param {{near: Function, sector: Function}} [format] Builds the line from
  *   `{ poi, city, distKm }` or `{ latDeg, lonDeg }`; names arrive as
  *   catalogued (`Tokyo`), not upper-cased.
  * @returns {string} `NEAR <POI> (<CITY>) <N>KM` within the bound (inclusive),
- *   otherwise `SECTOR <lat> <lon>`.
+ *   the water's name when there is one, otherwise `SECTOR <lat> <lon>`.
  */
 export function composeLocalityTag(
   nearest,
@@ -62,6 +63,7 @@ export function composeLocalityTag(
   lonDeg,
   format = ENGLISH_LOCALITY,
 ) {
+  if (nearest?.water) return nearest.water.toUpperCase();
   const distKm = Number(nearest?.distKm);
   if (nearest && Number.isFinite(distKm) && distKm <= NEAR_POI_MAX_KM) {
     return format.near({
@@ -71,4 +73,41 @@ export function composeLocalityTag(
     });
   }
   return format.sector({ latDeg, lonDeg });
+}
+
+/**
+ * A box wider or taller than this names an ocean, not where the camera is: it
+ * takes in whole continents, so the coordinates say more.
+ */
+const WATER_MAX_DEG = 45;
+
+/**
+ * The named water the camera is over, for the sea edition, which has no use
+ * for the city landmarks above: the smallest named box that holds the point.
+ * The boxes take in the shores as well, so inland this is the sea nearby.
+ *
+ * @param {number} latDeg Camera latitude in decimal degrees.
+ * @param {number} lonDeg Camera longitude in decimal degrees.
+ * @param {ReadonlyArray<{name: string, bounds: {west: number, south: number,
+ *   east: number, north: number}}>} places Named waters. A box whose west edge
+ *   exceeds its east edge crosses the antimeridian.
+ * @returns {{water: string}|null} Its name without the article, or null where
+ *   no such box reaches.
+ */
+export function waterAt(latDeg, lonDeg, places) {
+  let best = null;
+  for (const { name, bounds } of places) {
+    const { west, south, east, north } = bounds;
+    const width = east >= west ? east - west : east - west + 360;
+    const height = north - south;
+    if (width > WATER_MAX_DEG || height > WATER_MAX_DEG) continue;
+    if (latDeg < south || latDeg > north) continue;
+    const inside =
+      east >= west
+        ? lonDeg >= west && lonDeg <= east
+        : lonDeg >= west || lonDeg <= east;
+    if (inside && (!best || width * height < best.size))
+      best = { name, size: width * height };
+  }
+  return best && { water: best.name.replace(/^the /, '') };
 }

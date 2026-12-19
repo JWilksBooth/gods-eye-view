@@ -7,6 +7,7 @@ import {
   MOBILE_SHEET_PANELS,
   MOBILE_TABS,
   initMobileShell,
+  mobileTabs,
   nextSheet,
   sheetForPanelId,
 } from './mobileShell.js';
@@ -114,6 +115,8 @@ function fixture({
   mobile = true,
   expanded = [],
   onTabOpened = () => {},
+  tabs,
+  hiddenPanels = [],
 } = {}) {
   const document = new EventTarget();
   document.ids = new Map();
@@ -158,24 +161,35 @@ function fixture({
     rails[root].append(panel);
   }
 
+  for (const id of hiddenPanels) {
+    const panel = element('div', document);
+    panel.id = id;
+    panel.hidden = true;
+    rails['right-context-rail'].append(panel);
+  }
+
   const media = new EventTarget();
   media.matches = mobile;
   const calls = [];
   const frames = [];
   let closedCount = 0;
-  let observed = null;
+  const observers = new Set();
   class FakeMutationObserver {
     constructor(callback) {
-      observed = callback;
+      this.callback = callback;
     }
-    observe() {}
+    observe() {
+      observers.add(this.callback);
+    }
     disconnect() {
-      observed = null;
+      observers.delete(this.callback);
     }
   }
+  const observed = () => observers.forEach((callback) => callback());
   const shell = initMobileShell({
     documentRef: document,
     onTabOpened,
+    tabs,
     matchMedia: () => media,
     MutationObserverImpl: FakeMutationObserver,
     ResizeObserverImpl: null,
@@ -207,7 +221,11 @@ function fixture({
   };
   const setBodyClass = (name) => {
     document.body.classList.add(name);
-    observed?.();
+    observed();
+  };
+  const setPanelHidden = (id, hidden) => {
+    document.getElementById(id).hidden = hidden;
+    observed();
   };
   const collapsed = (id) =>
     document.getElementById(id).classList.contains('collapsed');
@@ -224,6 +242,7 @@ function fixture({
     viewport,
     search,
     setBodyClass,
+    setPanelHidden,
     collapsed,
   };
 }
@@ -236,6 +255,49 @@ test('every tab names a sheet and every sheet panel maps back to its sheet', () 
   for (const [sheet, panels] of Object.entries(MOBILE_SHEET_PANELS))
     for (const panelId of panels) assert.equal(sheetForPanelId(panelId), sheet);
   assert.equal(sheetForPanelId('unknown-panel'), null);
+});
+
+test('the sea edition shows a tab only while there is something behind it', () => {
+  const hidden = readFileSync(
+    new URL('./styles/poseidon.css', import.meta.url),
+    'utf8',
+  );
+  const tabs = mobileTabs(true);
+  assert.deepEqual(
+    tabs.map(({ sheet }) => sheet),
+    ['layers', 'context', 'search', 'more'],
+  );
+  // A sheet whose own panels its stylesheet hides has no tab, or one that
+  // waits for the panels that visit it.
+  for (const { sheet } of MOBILE_TABS) {
+    const always = tabs.some((tab) => tab.sheet === sheet && !tab.whileShown);
+    assert.equal(
+      always,
+      !MOBILE_SHEET_PANELS[sheet].every((id) => hidden.includes(`#${id}`)),
+      sheet,
+    );
+  }
+  assert.equal(mobileTabs(false), MOBILE_TABS);
+
+  const { shell, press, tab, setPanelHidden } = fixture({
+    tabs,
+    hiddenPanels: ['weather-panel', 'recent-imagery-panel'],
+  });
+  assert.equal(tab('cameras'), undefined);
+  // Radar or wind comes on, and with it its panel: the way to its controls.
+  assert.equal(tab('context').hidden, true);
+  setPanelHidden('weather-panel', false);
+  assert.equal(tab('context').hidden, false);
+  press('context');
+  assert.equal(shell.getSheet(), 'context');
+  // It goes off again: the sheet closes rather than stand empty.
+  setPanelHidden('weather-panel', true);
+  assert.equal(shell.getSheet(), null);
+  assert.equal(tab('context').hidden, true);
+  press('search');
+  assert.equal(shell.getSheet(), 'search');
+  press('more');
+  assert.equal(shell.getSheet(), 'more');
 });
 
 test('pressing a tab opens its sheet, pressing it again closes it', () => {

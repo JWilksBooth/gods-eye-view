@@ -4,7 +4,9 @@ import {
   createApplicationViewer,
   installTrackpadPinchZoom,
 } from '../app/viewer.js';
-import { registerDataCredits } from '../data/dataCredits.js';
+import { DATA_CREDITS, registerDataCredits } from '../data/dataCredits.js';
+import { seaEditionCredits } from '../data/seaDataCredits.js';
+import { isSeaEdition } from '../edition/index.js';
 import { configureCreditKeyboardAccess } from '../creditKeyboard.js';
 import { MapStackController } from '../mapStackController.js';
 import { loadPhotorealisticTileset } from '../mapStartup.js';
@@ -112,7 +114,11 @@ export async function createApplicationScene({
   });
   defer(() => performancePreset.uninstall());
   defer(installTrackpadPinchZoom(viewer));
-  registerDataCredits(viewer, credits);
+  // The sea edition credits its own feeds and only the shared ones it uses.
+  registerDataCredits(
+    viewer,
+    credits ?? (isSeaEdition() ? seaEditionCredits(DATA_CREDITS) : undefined),
+  );
   configureCreditKeyboardAccess(document);
   loaderStatus.textContent =
     googleApiKey || googleTokens || cesiumToken

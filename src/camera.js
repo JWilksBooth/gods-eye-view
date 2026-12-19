@@ -34,3 +34,49 @@ export function flyToHome(viewer) {
     if (!viewer.isDestroyed()) viewer.camera.cancelFlight();
   };
 }
+
+/** Where the sea edition opens: the North Atlantic, both shores in frame. */
+export const SEA_HOME = Object.freeze({
+  lon: -38,
+  lat: 30,
+  startHeightM: 26_000_000,
+  heightM: 15_500_000,
+});
+
+/**
+ * Set the camera to the sea edition's home view: the whole North Atlantic
+ * from orbit, eased in from further out.
+ * @returns {Function} Cancels the pending or active startup flight.
+ */
+export function flyToSeaHome(viewer) {
+  const orientation = {
+    heading: 0,
+    pitch: Cesium.Math.toRadians(-90),
+    roll: 0.0,
+  };
+  viewer.camera.setView({
+    destination: Cesium.Cartesian3.fromDegrees(
+      SEA_HOME.lon,
+      SEA_HOME.lat,
+      SEA_HOME.startHeightM,
+    ),
+    orientation,
+  });
+  const timer = setTimeout(() => {
+    if (viewer.isDestroyed()) return;
+    viewer.camera.flyTo({
+      destination: Cesium.Cartesian3.fromDegrees(
+        SEA_HOME.lon,
+        SEA_HOME.lat,
+        SEA_HOME.heightM,
+      ),
+      orientation,
+      duration: 3.5,
+      easingFunction: Cesium.EasingFunction.CUBIC_IN_OUT,
+    });
+  }, 500);
+  return () => {
+    clearTimeout(timer);
+    if (!viewer.isDestroyed()) viewer.camera.cancelFlight();
+  };
+}

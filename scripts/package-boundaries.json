@@ -40,7 +40,10 @@
       "build/application-html.js",
       "build/allowedHosts.js",
       "build/embed-framing.js",
-      "build/panel.js"
+      "build/panel.js",
+      "build/edition.js",
+      "src/edition/index.js",
+      "src/i18n/marker.js"
     ],
     "external": ["vite-plugin-cesium"]
   },
@@ -61,9 +64,21 @@
       "src/data/aisStreamAdapter.js",
       "src/data/aisWatchdog.js",
       "src/sources/httpBody.js",
-      "src/i18n/marker.js"
+      "src/i18n/marker.js",
+      "server/providers/common/same-site.js",
+      "server/providers/common/rate-limit.js",
+      "server/providers/vessels/sources/index.js",
+      "server/providers/vessels/sources/common.js",
+      "src/localRequestGate.mjs",
+      "src/sources/rateLimit.js",
+      "server/providers/vessels/sources/barentswatch.js",
+      "server/providers/vessels/sources/digitraffic.js",
+      "server/providers/vessels/sources/nmea.js",
+      "server/providers/vessels/sources/ferries.js",
+      "server/providers/vessels/sources/openwaters.js",
+      "src/edition/index.js"
     ],
-    "external": ["ws"]
+    "external": ["ws", "@mapbox/vector-tile", "pbf"]
   },
   "adsb-lol-source": {
     "exports": ["./sources/adsb-lol"],
@@ -368,7 +383,8 @@
       "src/voice/actionSchemas.js",
       "src/voice/layerManifest.js",
       "server/providers/openai/toolDescriptions.js",
-      "src/sources/rateLimit.js"
+      "src/sources/rateLimit.js",
+      "src/edition/index.js"
     ],
     "external": []
   },
@@ -456,7 +472,9 @@
       "src/i18n/locales/ru.json",
       "src/i18n/locales/uk.json",
       "src/i18n/locales/zh-CN.json",
-      "src/i18n/locales/zh-Hant.json"
+      "src/i18n/locales/zh-Hant.json",
+      "src/edition/index.js",
+      "src/i18n/marker.js"
     ],
     "external": []
   },
@@ -541,7 +559,10 @@
       "src/ui/unitLabels.js",
       "src/ui/keyGuidance.js",
       "src/ui/statusText.js",
-      "src/ui/statusBadge.js"
+      "src/ui/statusBadge.js",
+      "src/layers/marine/panel.js",
+      "src/edition/index.js",
+      "src/layers/marine/catalog.js"
     ],
     "external": []
   },
@@ -648,7 +669,9 @@
       "src/i18n/locales/uk.json",
       "src/i18n/locales/zh-CN.json",
       "src/i18n/locales/zh-Hant.json",
-      "src/ui/layerNames.js"
+      "src/ui/layerNames.js",
+      "src/layers/marine/catalog.js",
+      "src/edition/index.js"
     ],
     "external": []
   },
@@ -926,7 +949,10 @@
       "src/layers/streetLevel/tileMath.js",
       "src/sources/cctvTypes.js",
       "src/sources/cctvStreamBudget.js",
-      "src/sources/cctvStreamHealth.js"
+      "src/sources/cctvStreamHealth.js",
+      "src/layers/marine/panel.js",
+      "src/edition/index.js",
+      "src/layers/marine/catalog.js"
     ],
     "external": ["cesium", "mgrs", "hls.js"]
   },
@@ -1251,7 +1277,10 @@
       "src/i18n/locales/uk.json",
       "src/i18n/locales/zh-CN.json",
       "src/i18n/locales/zh-Hant.json",
-      "src/performancePreset.js"
+      "src/performancePreset.js",
+      "src/data/vesselCategories.js",
+      "src/i18n/marker.js",
+      "src/edition/index.js"
     ],
     "external": ["cesium"]
   },
@@ -1968,7 +1997,9 @@
       "src/voice/geminiCaptureWorklet.js",
       "src/sources/httpBody.js",
       "src/sources/requestDeadline.js",
-      "src/i18n/marker.js"
+      "src/i18n/marker.js",
+      "src/edition/index.js",
+      "src/layers/marine/catalog.js"
     ],
     "external": []
   },
@@ -2928,7 +2959,19 @@
       "src/ui/cameraWallModel.js",
       "src/sources/cctvTypes.js",
       "src/sources/cctvStreamBudget.js",
-      "src/sources/cctvStreamHealth.js"
+      "src/sources/cctvStreamHealth.js",
+      "src/edition/index.js",
+      "src/layers/marine/panel.js",
+      "src/app/layers/marine.js",
+      "src/layers/marine/catalog.js",
+      "src/layers/marine/source.js",
+      "src/layers/marine/index.js",
+      "src/data/vesselCategories.js",
+      "src/layers/marine/imageryLayer.js",
+      "src/layers/marine/featureLayer.js",
+      "src/layers/marine/model.js",
+      "src/data/seaDataCredits.js",
+      "src/tools/seaGazetteer.js"
     ],
     "external": [
       "hls.js",
@@ -3561,7 +3604,16 @@
       "src/layers/events/adapters.js",
       "src/layers/events/model.js",
       "src/layers/events/policy.js",
-      "src/sources/cctvStreamHealth.js"
+      "src/sources/cctvStreamHealth.js",
+      "src/app/layers/marine.js",
+      "src/edition/index.js",
+      "src/layers/marine/index.js",
+      "src/layers/marine/panel.js",
+      "src/layers/marine/imageryLayer.js",
+      "src/layers/marine/featureLayer.js",
+      "src/layers/marine/catalog.js",
+      "src/data/vesselCategories.js",
+      "src/layers/marine/model.js"
     ],
     "external": [
       "hls.js",
@@ -3746,7 +3798,8 @@
       "src/scopeMaskPolicy.js",
       "src/ui/displayControls.js",
       "src/visualStylePolicy.js",
-      "src/performancePreset.js"
+      "src/performancePreset.js",
+      "src/edition/index.js"
     ],
     "external": ["cesium", "mgrs"]
   },
@@ -3939,7 +3992,10 @@
       "src/i18n/locales/zh-CN.json",
       "src/i18n/locales/zh-Hant.json",
       "src/ui/statusText.js",
-      "src/voice/providerCapabilities.js"
+      "src/voice/providerCapabilities.js",
+      "src/edition/index.js",
+      "src/i18n/marker.js",
+      "src/layers/marine/catalog.js"
     ],
     "external": []
   },
@@ -4556,7 +4612,9 @@
       "src/i18n/locales/zh-CN.json",
       "src/i18n/locales/zh-Hant.json",
       "src/ui/statusText.js",
-      "src/ui/layerNames.js"
+      "src/ui/layerNames.js",
+      "src/layers/marine/catalog.js",
+      "src/edition/index.js"
     ],
     "external": ["cesium"]
   },
@@ -4710,7 +4768,19 @@
       "src/layers/alerts/regions.js",
       "src/tools/queries/streams.js",
       "src/layers/streams/records.js",
-      "src/layers/streams/embed.js"
+      "src/layers/streams/embed.js",
+      "src/data/vesselCategories.js",
+      "src/edition/index.js",
+      "src/tools/queries/sea.js",
+      "src/tools/queries/editionShare.js",
+      "src/tools/queries/seaObservations.js",
+      "src/tools/queries/seaHazards.js",
+      "src/tools/queries/seaOffshore.js",
+      "src/tools/queries/seaPorts.js",
+      "src/layers/marine/panel.js",
+      "src/layers/marine/catalog.js",
+      "src/tools/queries/seaData.js",
+      "src/tools/seaGazetteer.js"
     ],
     "external": ["satellite.js"]
   },
@@ -4810,7 +4880,8 @@
       "src/layers/alerts/source.js",
       "src/layers/streams/source.js",
       "src/layers/streams/records.js",
-      "src/layers/streams/embed.js"
+      "src/layers/streams/embed.js",
+      "src/layers/marine/source.js"
     ],
     "external": ["@mapbox/vector-tile", "pbf"]
   },
@@ -4846,7 +4917,9 @@
       "src/i18n/locales/zh-CN.json",
       "src/i18n/locales/zh-Hant.json",
       "src/ui/statusText.js",
-      "src/ui/layerNames.js"
+      "src/ui/layerNames.js",
+      "src/layers/marine/catalog.js",
+      "src/edition/index.js"
     ],
     "external": ["cesium"]
   },

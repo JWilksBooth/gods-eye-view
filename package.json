@@ -46,6 +46,10 @@
     "build": "vite build",
     "build:panel": "node scripts/build-panel.mjs",
     "preview": "vite preview",
+    "poseidon": "vite --config vite.poseidon.config.js",
+    "poseidon:build": "vite build --config vite.poseidon.config.js",
+    "poseidon:preview": "vite preview --config vite.poseidon.config.js",
+    "poseidon:mcp": "node server/mcp/stdio.js --edition poseidon",
     "test": "node scripts/run-unit-tests.mjs",
     "test:track": "node scripts/track-regression.mjs",
     "qa:map-source-tray": "node scripts/qa-map-source-tray.mjs",
@@ -54,6 +58,7 @@
     "check:boundaries": "node scripts/check-import-directions.mjs && node scripts/check-package-boundaries.mjs",
     "qa:transit": "node scripts/qa-transit.mjs",
     "qa:event-map": "node scripts/qa-event-map.mjs",
+    "qa:poseidon": "node scripts/qa-poseidon.mjs",
     "mcp": "node server/mcp/stdio.js"
   },
   "dependencies": {

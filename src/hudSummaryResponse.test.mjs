@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
   HUD_SUMMARY_INSTRUCTIONS,
   HUD_SUMMARY_UNCONFIGURED_CODE,
+  hudSummaryHasSubject,
   hudSummaryLayerContext,
   hudTelemetryProvenance,
   isHudSummaryUnconfigured,
@@ -206,6 +207,54 @@ test('HUD summary context and telemetry tag carry chip-identical feed-state', ()
   );
 });
 
+test('a layer with nothing to show is not described to the summary model', () => {
+  const now = 1_000_000;
+  const layer = (id, count, stats = {}) => ({
+    id,
+    name: id,
+    enabled: true,
+    stats: { count, lastUpdate: now, ...stats },
+  });
+  const context = hudSummaryLayerContext(
+    [
+      { id: 'off', name: 'off', enabled: false, stats: { count: 0 } },
+      layer('cyclones', 0),
+      layer('buoys', 1357),
+      layer('uncounted', undefined),
+      // Empty because it is in trouble: that is worth saying.
+      layer('ships', 0, { stale: true }),
+    ],
+    { now },
+  );
+  assert.deepEqual(context.enabledLayerLabels, ['buoys', 'uncounted', 'ships']);
+  for (const rows of [context.enabledLayers, context.feedProvenance.layers])
+    assert.deepEqual(
+      rows.map((row) => row.id),
+      ['buoys', 'uncounted', 'ships'],
+    );
+  assert.equal(context.feedProvenance.overall, 'stale');
+  assert.deepEqual(hudSummaryLayerContext().enabledLayerLabels, []);
+});
+
+test('a view with neither a place nor a layer has nothing to summarize', () => {
+  const nothing = {
+    placeLabels: [],
+    streetLabels: [],
+    nearbyPlaceLabels: [],
+    ...hudSummaryLayerContext([]),
+  };
+  assert.equal(hudSummaryHasSubject(nothing), false);
+  assert.equal(hudSummaryHasSubject(undefined), false);
+  assert.equal(hudSummaryHasSubject({}), false);
+  for (const key of [
+    'placeLabels',
+    'streetLabels',
+    'nearbyPlaceLabels',
+    'enabledLayerLabels',
+  ])
+    assert.equal(hudSummaryHasSubject({ ...nothing, [key]: ['Dover'] }), true);
+});
+
 test('HUD summary instructions require non-nominal feedState in the five words', () => {
   assert.match(
     HUD_SUMMARY_INSTRUCTIONS,
@@ -248,4 +297,58 @@ test('AI summaries missing a non-nominal provenance token fall back deterministi
     }),
     true,
   );
+});
+
+test('an AI summary may not call a feed stale when every feed is nominal', async () => {
+  const { HUD_SUMMARY_INSTRUCTIONS, hudSummaryMatchesProvenance } =
+    await import('./hudSummaryResponse.js');
+  const nominal = { overall: 'nominal' };
+  for (const claim of [
+    'LIVE AIS VESSELS 16998 STALE',
+    'Dover vessels loading near Calais',
+    'Ports unavailable, off the coast',
+  ])
+    assert.equal(hudSummaryMatchesProvenance(claim, nominal), false, claim);
+  // Only as a word of its own: a place name may contain one.
+  assert.equal(
+    hudSummaryMatchesProvenance('Stalenhoef harbor vessels under way', nominal),
+    true,
+  );
+  // Every word the instructions offer the model is one it can misuse.
+  const offered = HUD_SUMMARY_INSTRUCTIONS.match(/\(([A-Z, ]+or [A-Z]+)\)/)[1]
+    .split(/,| or /)
+    .map((word) => word.trim())
+    .filter(Boolean);
+  assert.equal(offered.length, 5);
+  for (const word of offered)
+    assert.equal(
+      hudSummaryMatchesProvenance(`Ships near Dover ${word} today`, nominal),
+      false,
+      word,
+    );
+});
+
+test('an AI summary may not call a feed stale when no feed was described to it', async () => {
+  const { hudSummaryMatchesProvenance } =
+    await import('./hudSummaryResponse.js');
+  // No layer on, or only ones with nothing to show.
+  for (const none of [
+    undefined,
+    null,
+    {},
+    { overall: null },
+    { overall: 'off' },
+  ]) {
+    const label = JSON.stringify(none);
+    assert.equal(
+      hudSummaryMatchesProvenance('Yellowstone advisories feed stale', none),
+      false,
+      label,
+    );
+    assert.equal(
+      hudSummaryMatchesProvenance('Quiet water south of Iceland', none),
+      true,
+      label,
+    );
+  }
 });

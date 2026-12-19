@@ -11,6 +11,8 @@ import {
 } from './layerNames.js';
 export { localizeLayerName } from './layerNames.js';
 import { createWeatherPanel } from './weatherPanel.js';
+import { isSeaEdition } from '../edition/index.js';
+import { SEA_PANEL_GROUPS } from '../layers/marine/panel.js';
 import { translateFeedError, translateStatusLine } from './statusText.js';
 import {
   formatNumber,
@@ -101,6 +103,29 @@ const PANEL_ORDER = PANEL_GROUPS.flatMap(({ label, ids }) =>
 const PANEL_POSITIONS = new Map(
   PANEL_ORDER.map(({ id }, index) => [id, index]),
 );
+
+/**
+ * The panel an edition shows: every layer in the groups above, or, in the sea
+ * edition, only the layers its own groups name.
+ * @param {boolean} [seaEdition]
+ */
+export function panelLayout(seaEdition = isSeaEdition()) {
+  if (!seaEdition)
+    return {
+      order: PANEL_ORDER,
+      positions: PANEL_POSITIONS,
+      listedOnly: false,
+    };
+  const order = SEA_PANEL_GROUPS.flatMap(({ label, ids }) =>
+    ids.map((id) => ({ id, label })),
+  );
+  return {
+    order,
+    positions: new Map(order.map(({ id }, index) => [id, index])),
+    listedOnly: true,
+  };
+}
+const ACTIVE_PANEL = panelLayout();
 
 function englishPanelLabel(layer) {
   return PANEL_LABELS[layer.id] || LAYER_NAME_KEYS[layer.id] || layer.name;
@@ -288,19 +313,20 @@ export class LayerPanel {
     this._toggleContainer.innerHTML = '';
 
     const generation = this._generation;
+    const { order, positions, listedOnly } = ACTIVE_PANEL;
     const layers = this.getAll()
       .slice()
       .sort(
         (a, b) =>
-          (PANEL_POSITIONS.get(a.id) ?? PANEL_ORDER.length) -
-          (PANEL_POSITIONS.get(b.id) ?? PANEL_ORDER.length),
+          (positions.get(a.id) ?? order.length) -
+          (positions.get(b.id) ?? order.length),
       );
     let previousGroup = '';
     for (const layer of layers) {
       if (!layer.showInTogglePanel) continue;
+      if (listedOnly && !positions.has(layer.id)) continue;
       const group =
-        PANEL_ORDER[PANEL_POSITIONS.get(layer.id)]?.label ??
-        msg('Other layers');
+        order[positions.get(layer.id)]?.label ?? msg('Other layers');
       if (group && group !== previousGroup) {
         const heading = document.createElement('h3');
         heading.className = 'data-layer-group-heading';

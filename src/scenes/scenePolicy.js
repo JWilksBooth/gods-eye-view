@@ -48,8 +48,9 @@ export const SCENE_TRACKING_PARAM_KEYS = Object.freeze([
  * `selectedCameraId` (cctv) activates a camera and raises its monitor plane.
  * It never writes viewer.trackedEntity or moves the camera — only the separate
  * `focusSelected` option does that — so it is composition the operator meant
- * to capture, not a second writer on the camera. The vessels layer exposes no
- * getParams() surface at all, so its selection cannot be captured today.
+ * to capture, not a second writer on the camera. The vessels layer's
+ * getParams() carries only its category filter, never a selection, so its
+ * selection cannot be captured today.
  *
  * The list exists so the decision is RECORDED rather than implied by absence:
  * scenePolicy.test.mjs sweeps every layer's getParams() for the selection

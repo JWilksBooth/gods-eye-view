@@ -429,6 +429,25 @@ _The Space Missions layer replaying a Falcon 9 ascent — labeled `RECONSTRUCTED
 
 ---
 
+## 🌊 Poseidon, the Sea Edition
+
+> The same engine pointed at the water: only what happens on, under and beside the sea, at every level.
+
+`npm run poseidon` starts **Poseidon** on http://localhost:4180. It runs beside Osiris from the same checkout and the same `.env`, with its own name, palette, home view, welcome card, port and MCP server, and it needs no key.
+
+![Ships, harbors and lighthouses in the Dover Strait](docs/media/poseidon/02-strait.jpg)
+
+| Level                    | What is on the globe                                                                                                                                                                                             |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Surface**              | Live vessels from up to six AIS sources (three need no key), colored and filtered by kind: commercial, fishing, recreational, service, government. Shipping lanes and shipping density.                          |
+| **Coast**                | Ports and port traffic, chokepoints and disruptions, marinas, lighthouses, aids to navigation, traffic lanes and anchorages, seamarks, nautical charts, lifeboat stations.                                       |
+| **Seabed**               | Submarine cables, seabed power and telecom cables, pipelines, platforms, wind farms, wrecks, dumped munitions, bathymetry, depth contours and the names of the seafloor.                                         |
+| **Water**                | Waves, swell, currents, sea temperature, salinity, sea ice and giant icebergs, tide stations and tide gauges, buoys and drifters, chlorophyll, marine life, and a probe that reads the sea at any point you pick. |
+| **Weather and warnings** | Marine weather warnings, navigational warnings, local notices to mariners, cyclones, tsunami bulletins, storm surge, security incidents, spills and whale slow zones.                                            |
+| **Lines on the water**   | EEZ and territorial sea limits, marine protected areas, military practice areas and ocean names.                                                                                                                 |
+
+Its 49 sea layers draw 52 public datasets, read through one `/api/marine` route, and the providers' own map tiles. [docs/POSEIDON.md](docs/POSEIDON.md) lists every layer and dataset, the vessel sources and their settings, the sea tools for AI clients and how to add a layer; [DATA_SOURCES.md](DATA_SOURCES.md#sea-edition-poseidon-sources) has the licences. Several feeds are non-commercial, coverage follows where the open data is (much of the detail is US and European), and none of it is for navigation.
+
 ## 📷 Street Level
 
 > Street-level photos from any provider in one panel. This build ships **Mapillary** (a free client token), **Google Street View** (your Google Maps key), **KartaView** and **Panoramax** (no key).

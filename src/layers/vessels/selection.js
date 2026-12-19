@@ -2,6 +2,12 @@ import * as Cesium from 'cesium';
 import { isPointerFree } from '../../data/inputOwnership.js';
 import { VESSEL_OVERLAY_SOURCE_ID } from '../../data/vesselLabels.js';
 
+/**
+ * Starts the pick ids and the overlay sources of the sea edition's feature
+ * layers (src/layers/marine/featureLayer.js). Osiris has none.
+ */
+const SEA_FEATURE_PREFIX = 'sea:';
+
 export function createSelection({
   vesselState,
   services,
@@ -37,6 +43,14 @@ export function createSelection({
       // A tool owns the pointer (src/data/inputOwnership.js): yield the click.
       if (!isPointerFree()) return;
       if (!state.feed.enabled) return;
+      // A sea feature's card painted over a contact takes the click; the layer
+      // that drew it opens its source.
+      const covering = vesselState._vesselOverlayHost.hitTest?.(
+        click.position?.x,
+        click.position?.y,
+      );
+      if (String(covering?.sourceId ?? '').startsWith(SEA_FEATURE_PREFIX))
+        return;
       const picked = pickContact
         ? pickContact(viewer.scene, click.position)
         : viewer.scene.pick(click.position);
@@ -58,12 +72,15 @@ export function createSelection({
       // selection and do not compete with its camera command.
       const siblingOwned =
         pickedId && isOwnedByOtherLayer('ais-live-vessels', pickedId);
-      // Cyclone geometry is ambient context behind painted cards. Its handler
-      // yields to the same foreground AIS hit. Keep moving-contact precedence
-      // unchanged: those handlers may issue their own camera command.
-      const cycloneBackground =
-        siblingOwned && !isOwnedByOtherLayer('weather-cyclones', pickedId);
-      if (siblingOwned && !cycloneBackground) return;
+      // Cyclone geometry and sea features are ambient context behind painted
+      // cards. Their handlers yield to the same foreground AIS hit. Keep
+      // moving-contact precedence unchanged: those handlers may issue their own
+      // camera command.
+      const behindCards =
+        siblingOwned &&
+        (String(pickedId).startsWith(SEA_FEATURE_PREFIX) ||
+          !isOwnedByOtherLayer('weather-cyclones', pickedId));
+      if (siblingOwned && !behindCards) return;
 
       // Cards are painted on a pointer-events:none canvas, so the scene pick is
       // usually terrain behind the card. Resolve against the host's current
@@ -73,14 +90,11 @@ export function createSelection({
             click.position?.x,
             click.position?.y,
             {
-              ...(cycloneBackground
-                ? {}
-                : { sourceId: VESSEL_OVERLAY_SOURCE_ID }),
+              ...(behindCards ? {} : { sourceId: VESSEL_OVERLAY_SOURCE_ID }),
             },
           )
         : null;
-      if (cycloneBackground && cardHit?.sourceId !== VESSEL_OVERLAY_SOURCE_ID)
-        return;
+      if (behindCards && cardHit?.sourceId !== VESSEL_OVERLAY_SOURCE_ID) return;
       if (!record && cardHit) {
         const mmsi = String(cardHit.entryId || '').startsWith('vessel:')
           ? cardHit.entryId.slice('vessel:'.length)

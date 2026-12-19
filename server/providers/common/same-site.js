@@ -42,6 +42,27 @@ export function sameSiteGated(handler) {
   };
 }
 
+/** The keyless gate's verdict for a request, without answering it. */
+function sameSiteKeylessVerdict(req) {
+  return admitSameSiteRequest({
+    hostHeader: req.headers?.host,
+    protocol: forwardedProtocol(req),
+    origin: req.headers?.origin,
+    secFetchSite: req.headers?.['sec-fetch-site'],
+    proxyHeaders: {},
+  });
+}
+
+/**
+ * Whether the keyless gate would let a request through. For a handler that
+ * answers either way and only acts on a same-site caller's hint.
+ * @param {import('node:http').IncomingMessage} req
+ * @returns {boolean}
+ */
+export function isSameSiteKeyless(req) {
+  return sameSiteKeylessVerdict(req).ok === true;
+}
+
 /**
  * Proxy header values arrive client-controlled; read one only when it is a
  * single scheme token, never a comma-separated chain.
@@ -72,13 +93,7 @@ function forwardedProtocol(req) {
  * @returns {boolean} True when a 403 was sent.
  */
 export function admitSameSiteKeyless(req, res) {
-  const verdict = admitSameSiteRequest({
-    hostHeader: req.headers?.host,
-    protocol: forwardedProtocol(req),
-    origin: req.headers?.origin,
-    secFetchSite: req.headers?.['sec-fetch-site'],
-    proxyHeaders: {},
-  });
+  const verdict = sameSiteKeylessVerdict(req);
   if (verdict.ok) return false;
   res.statusCode = verdict.status;
   res.setHeader('Content-Type', 'application/json');

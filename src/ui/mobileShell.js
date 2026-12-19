@@ -11,6 +11,7 @@
  * Adapted from the phone tab-shell proposed in public PR #203 by blearymoth.
  */
 
+import { isSeaEdition } from '../edition/index.js';
 import { EXCLUSIVE_SURFACE_CLASSES } from '../exclusiveSurfaces.js';
 import { msg, t } from '../i18n/index.js';
 
@@ -37,6 +38,25 @@ export const MOBILE_TABS = Object.freeze([
   Object.freeze({ sheet: 'search', label: msg('Search'), icon: 'search' }),
   Object.freeze({ sheet: 'more', label: msg('More'), icon: 'more_horiz' }),
 ]);
+
+/** Panels the Context sheet shows beside its own, while a layer needs them. */
+const VISITING_PANELS = Object.freeze([
+  'weather-panel',
+  'recent-imagery-panel',
+]);
+
+/**
+ * The tabs an edition shows: all of them, or, in the sea edition, those with
+ * something behind them. Its style sheet hides the camera and context panels
+ * (styles/poseidon.css), so Context is there only while a visiting panel is.
+ * @param {boolean} [seaEdition]
+ */
+export function mobileTabs(seaEdition = isSeaEdition()) {
+  if (!seaEdition) return MOBILE_TABS;
+  return MOBILE_TABS.filter(({ sheet }) => sheet !== 'cameras').map((tab) =>
+    tab.sheet === 'context' ? { ...tab, whileShown: VISITING_PANELS } : tab,
+  );
+}
 
 /**
  * Surfaces that own the screen close the open sheet and keep sheets closed.
@@ -85,7 +105,7 @@ function currentSheetOf(body) {
   return value && Object.hasOwn(MOBILE_SHEET_PANELS, value) ? value : null;
 }
 
-function buildChrome(documentRef) {
+function buildChrome(documentRef, tabs) {
   const backdrop = documentRef.createElement('div');
   backdrop.id = 'mobile-sheet-backdrop';
   backdrop.hidden = true;
@@ -93,7 +113,7 @@ function buildChrome(documentRef) {
   const tabBar = documentRef.createElement('nav');
   tabBar.id = 'mobile-tab-bar';
   tabBar.setAttribute('aria-label', t('Panels'));
-  for (const tab of MOBILE_TABS) {
+  for (const tab of tabs) {
     const button = documentRef.createElement('button');
     button.type = 'button';
     button.className = 'mobile-tab';
@@ -127,6 +147,8 @@ function buildChrome(documentRef) {
  *   and its panels are put back (e.g. to refresh the share link).
  * @param {(sheet: string) => void} [input.onTabOpened] Runs only when the user
  *   opens a sheet from its tab, never on close or programmatic presentation.
+ * @param {typeof MOBILE_TABS} [input.tabs] The tabs to show, the running
+ *   edition's by default.
  * @returns {{ destroy: () => void, setSheet: (sheet: string|null) => void, getSheet: () => string|null, sharedCollapsed: (panelId: string) => boolean|undefined }}
  */
 export function initMobileShell({
@@ -138,9 +160,10 @@ export function initMobileShell({
   requestFrame = globalThis.requestAnimationFrame?.bind(globalThis),
   onSheetsClosed = () => {},
   onTabOpened = () => {},
+  tabs = mobileTabs(),
 } = {}) {
   const body = documentRef.body;
-  const { backdrop, tabBar } = buildChrome(documentRef);
+  const { backdrop, tabBar } = buildChrome(documentRef, tabs);
   const viewport = documentRef.querySelector('meta[name="viewport"]');
   const viewportContent = viewport?.getAttribute('content') ?? null;
   const removers = [];
@@ -304,6 +327,26 @@ export function initMobileShell({
     [...tabBar.querySelectorAll('[data-mobile-sheet]')].find(
       (button) => button.dataset.mobileSheet === sheet,
     );
+
+  const visiting = tabs.filter(({ whileShown }) => whileShown);
+  const syncVisitingTabs = () => {
+    for (const { sheet, whileShown } of visiting) {
+      const empty = whileShown.every((id) => element(id)?.hidden ?? true);
+      tabFor(sheet).hidden = empty;
+      if (empty && currentSheetOf(body) === sheet) setSheet(null);
+    }
+  };
+  if (visiting.length && typeof MutationObserverImpl === 'function') {
+    const visitors = new MutationObserverImpl(syncVisitingTabs);
+    for (const { whileShown } of visiting)
+      for (const panel of whileShown.map(element).filter(Boolean))
+        visitors.observe(panel, {
+          attributes: true,
+          attributeFilter: ['hidden'],
+        });
+    removers.push(() => visitors.disconnect());
+  }
+  syncVisitingTabs();
 
   const onMedia = (matches) => {
     if (matches) {

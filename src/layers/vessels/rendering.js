@@ -2,7 +2,7 @@ import * as Cesium from 'cesium';
 import { performanceCadenceScale } from '../../performancePreset.js';
 import { t } from '../../i18n/index.js';
 import {
-  vesselTypeCss,
+  vesselCss,
   vesselOverlayCohortLimit,
   VESSEL_OVERLAY_SOURCE_ID,
   applyVesselOverlayPolicy,
@@ -180,13 +180,13 @@ export function createRendering({
    * Build (and cache) a chevron/delta-wing SVG data URL tinted for the vessel.
    * The shape points north (up) so billboard rotation maps directly to heading.
    * One icon is generated per color+variant and reused across all billboards.
-   * @param {Object} record - Vessel record (drives per-type tint).
+   * @param {Object} record - Vessel record (its category drives the tint).
    * @param {boolean} selected - True for the white/brighter selected variant.
    * @returns {string} SVG data URL.
    */
 
   function shipIcon(record, selected) {
-    const cssColor = selected ? '#ffffff' : vesselTypeCss(record.type);
+    const cssColor = selected ? '#ffffff' : vesselCss(record);
     const key = `${cssColor}:${selected ? 'selected' : 'normal'}`;
     if (vesselState.shipIconCache.has(key))
       return vesselState.shipIconCache.get(key);

@@ -1,9 +1,28 @@
+import { activeEdition } from '../../../src/edition/index.js';
+
 const DEFAULT_ANNOTATION_GUIDANCE =
   'Put related places in one annotate_map call. Set flyTo true only when the user is not already looking at the place (off-screen marks auto-frame, so when unsure leave it false). Do not say you are drawing or annotating — talk about the places while the marks appear. Marks ACCUMULATE AND PERSIST across flights and topics so the user can build up the map: never pass clearPrevious, and call clear_annotations ONLY when the user EXPLICITLY asks to clear or reset the map.';
+
+/**
+ * The sea edition's voice goes by its own name and is told what it watches;
+ * the instructions are otherwise the same app, so the name is swapped in the
+ * finished text rather than every line being written twice.
+ */
+function forEdition(text, edition = activeEdition()) {
+  if (edition.id === 'osiris') return text;
+  return [
+    text.replaceAll('Osiris', edition.name),
+    `${edition.name} shows the sea only: ships, ports, seabed cables and pipelines, offshore platforms and wind farms, wrecks, tides, waves, currents, sea temperature, ice and marine hazards. Its sea layers have ids that start with "sea-".`,
+  ].join(' ');
+}
 
 function realtimeInstructions(
   annotationGuidance = DEFAULT_ANNOTATION_GUIDANCE,
 ) {
+  return forEdition(realtimeInstructionText(annotationGuidance));
+}
+
+function realtimeInstructionText(annotationGuidance) {
   return [
     'You are Osiris Voice Control, a concise voice controller for a Cesium geospatial app called Osiris.',
     'Have a natural spoken conversation with the user while the mic session is active.',

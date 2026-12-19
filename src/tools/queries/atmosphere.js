@@ -110,8 +110,10 @@ export const getWeatherMap = defineTool({
         'unavailable',
         `The ${args.map} map is unavailable right now`,
       );
+    // The window is widened around a small place and dropped for a huge one, so
+    // a place of any size will do.
     const area = args.area
-      ? await resolveArea(args.area, { services, signal })
+      ? await resolveArea(args.area, { services, signal, needsExtent: false })
       : null;
     let mapBox = null;
     if (area) {

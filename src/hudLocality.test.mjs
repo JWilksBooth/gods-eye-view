@@ -5,9 +5,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { composeLocalityTag, NEAR_POI_MAX_KM } from './hudLocality.js';
+import { composeLocalityTag, NEAR_POI_MAX_KM, waterAt } from './hudLocality.js';
 import { LOCALIZED_LOCALITY } from './hudLocalityFormat.js';
 import { setLocale } from './i18n/index.js';
+import { SEA_PLACES } from './tools/seaGazetteer.js';
 
 const ALCATRAZ = { poi: 'Alcatraz Island', city: 'San Francisco' };
 const LINCOLN = { poi: 'Lincoln Memorial', city: 'Washington DC' };
@@ -91,7 +92,7 @@ test('hud.js actually composes its summary through this helper', () => {
   // name the missing wiring, not print all of hud.js.
   const has = (pattern) => pattern.test(source);
   assert.equal(
-    has(/import \{ composeLocalityTag \} from '\.\/hudLocality\.js';/),
+    has(/import \{ composeLocalityTag, waterAt \} from '\.\/hudLocality\.js';/),
     true,
     'hud.js must import composeLocalityTag from ./hudLocality.js',
   );
@@ -101,6 +102,13 @@ test('hud.js actually composes its summary through this helper', () => {
     ),
     true,
     '_composeSummary must build its locality tag through composeLocalityTag()',
+  );
+  assert.equal(
+    has(
+      /const nearest = isSeaEdition\(\)\s*\? waterAt\(m\.latDeg, m\.lonDeg, SEA_PLACES\)\s*: this\._nearestKnownPoint\(m\.latDeg, m\.lonDeg\);/,
+    ),
+    true,
+    'only the sea edition may name waters instead of landmarks',
   );
   assert.equal(
     has(/distKm < 2500/),
@@ -154,4 +162,49 @@ test('the HUD formatter translates the catalogued city, then upper-cases it', ()
   } finally {
     setLocale('en');
   }
+});
+
+test('the sea edition names the smallest water the camera is over', () => {
+  const box = (name, west, south, east, north) => ({
+    name,
+    bounds: { west, south, east, north },
+  });
+  const places = [
+    box('the Wide Sea', 0, 0, 30, 30),
+    box('the Narrow Strait', 10, 10, 12, 11),
+    box('Corner Bay', 11, 10, 12, 10.5),
+    box('the Great Ocean', -60, -60, 60, 60),
+    box('the Dateline Sea', 170, 50, -165, 65),
+  ];
+  const at = (lat, lon) => waterAt(lat, lon, places)?.water ?? null;
+  assert.equal(at(5, 5), 'Wide Sea');
+  assert.equal(at(10.8, 10.5), 'Narrow Strait');
+  assert.equal(at(10.2, 11.5), 'Corner Bay');
+  // Both sides of the antimeridian, and neither of its far sides.
+  assert.equal(at(58, 175), 'Dateline Sea');
+  assert.equal(at(58, -170), 'Dateline Sea');
+  assert.equal(at(58, 160), null);
+  assert.equal(at(58, -160), null);
+  // A box that takes in continents says less than the coordinates do.
+  assert.equal(at(-30, -30), null);
+  assert.equal(waterAt(5, 5, []), null);
+
+  const tag = (lat, lon) =>
+    composeLocalityTag(waterAt(lat, lon, places), lat, lon, LOCALIZED_LOCALITY);
+  assert.equal(tag(10.8, 10.5), 'NARROW STRAIT');
+  assert.equal(tag(-30, -30), 'SECTOR 30.00S 30.00W');
+});
+
+test('familiar waters read by name, open ocean and deep inland by coordinates', () => {
+  const at = (lat, lon) => waterAt(lat, lon, SEA_PLACES)?.water ?? null;
+  assert.equal(at(51.02, 1.48), 'Dover Strait');
+  assert.equal(at(54.9, 2.5), 'Dogger Bank');
+  assert.equal(at(53.6, 2.9), 'North Sea');
+  assert.equal(at(37.8, -122.35), 'San Francisco Bay');
+  assert.equal(at(1.2, 103.8), 'Singapore Strait');
+  assert.equal(at(26.5, 56.4), 'Strait of Hormuz');
+  assert.equal(at(25, -90), 'Gulf of Mexico');
+  assert.equal(at(30, -38), null);
+  assert.equal(at(39, -105), null);
+  assert.equal(at(55.75, 37.6), null);
 });

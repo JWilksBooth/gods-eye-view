@@ -182,7 +182,20 @@
     "Ⅱ PAUSE",
     "▲ {frp} MW",
     "{distance} km",
-    "{distance} m"
+    "{distance} m",
+    "Tanker",
+    "Service",
+    "Status",
+    "UN/LOCODE",
+    "Gas",
+    "System",
+    "Tonnage",
+    "Relief",
+    "Name",
+    "Tsunami",
+    "Text",
+    "Chlorophyll",
+    "ETA {eta} UTC"
   ],
   "es": [
     "1090 MHz",
@@ -322,7 +335,12 @@
     "▲ {frp} MW",
     "Las Vegas",
     "{distance} km",
-    "{distance} m"
+    "{distance} m",
+    "UN/LOCODE",
+    "Gas",
+    "Tsunami",
+    "No",
+    "ETA {eta} UTC"
   ],
   "fr": [
     "1090 MHz",
@@ -526,7 +544,19 @@
     "▲ {frp} MW",
     "{distance} km",
     "{distance} m",
-    "GLOBE"
+    "GLOBE",
+    "Cargo",
+    "Commercial",
+    "Service",
+    "Ports",
+    "UN/LOCODE",
+    "Structure",
+    "Note",
+    "Tonnage",
+    "Protection",
+    "Air",
+    "Tsunami",
+    "ETA {eta} UTC"
   ],
   "it": [
     "1090 MHz",
@@ -710,7 +740,13 @@
     "ΔN",
     "▲ {frp} MW",
     "{distance} km",
-    "{distance} m"
+    "{distance} m",
+    "UN/LOCODE",
+    "Gas",
+    "Tsunami",
+    "No",
+    "ETA {eta} UTC",
+    "LOA {length} m"
   ],
   "ja": [
     "1090 MHz",
@@ -771,7 +807,8 @@
     "ΔN",
     "▲ {frp} MW",
     "{distance} km",
-    "{distance} m"
+    "{distance} m",
+    "UN/LOCODE"
   ],
   "pt": [
     "1090 MHz",
@@ -918,7 +955,12 @@
     "ΔN",
     "▲ {frp} MW",
     "{distance} km",
-    "{distance} m"
+    "{distance} m",
+    "Status",
+    "UN/LOCODE",
+    "Marinas",
+    "Marina",
+    "Tsunami"
   ],
   "ru": [
     "AIS: --",
@@ -942,7 +984,8 @@
     "VS",
     "WHOT/BHOT",
     "{feed} {count}",
-    "{type} · {agency}"
+    "{type} · {agency}",
+    "UN/LOCODE"
   ],
   "uk": [
     "AIS: --",
@@ -961,7 +1004,8 @@
     "S2 GhostMaps",
     "WHOT/BHOT",
     "{feed} {count}",
-    "{type} · {agency}"
+    "{type} · {agency}",
+    "UN/LOCODE"
   ],
   "zh-CN": [
     "1090 MHz",
@@ -1024,7 +1068,8 @@
     "{value} KM/S",
     "ΔE",
     "ΔN",
-    "▲ {frp} MW"
+    "▲ {frp} MW",
+    "UN/LOCODE"
   ],
   "zh-Hant": [
     "1090 MHz",
@@ -1087,6 +1132,7 @@
     "{value} KM/S",
     "ΔE",
     "ΔN",
-    "▲ {frp} MW"
+    "▲ {frp} MW",
+    "UN/LOCODE"
   ]
 }

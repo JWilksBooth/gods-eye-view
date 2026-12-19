@@ -5,6 +5,10 @@ import { viewAreaMovedEnough } from './viewArea.js';
 // and the layer panel shows it translated.
 const msg = (text) => text;
 
+/** Bounds on when a server may have the layer ask again ahead of its poll. */
+const ASK_AGAIN_MIN_MS = 1_000;
+const ASK_AGAIN_MAX_MS = 60_000;
+
 /** Own source requests and classified feed state through explicit operations. */
 export function createIngestion({
   feed,
@@ -21,9 +25,15 @@ export function createIngestion({
   settleFirstConnect,
   now,
   setSourceLabel,
+  setTimer = (callback, delayMs) => setTimeout(callback, delayMs),
+  clearTimer = (timer) => clearTimeout(timer),
+  // The page knows whether it is on screen; this module runs without one too.
+  isHidden = () => false,
 }) {
   async function loadLivePositions(viewer) {
     if (!viewer || feed.loading) return;
+    // Whatever was due next is superseded by this request.
+    cancelAskAgain();
     feed.loading = true;
     feed.loadingLabel = feed.loaded ? 'refreshing...' : 'loading...';
     const requestController = new AbortController();
@@ -68,6 +78,7 @@ export function createIngestion({
         silentForMs: snapshot.silentForMs,
         reconnectAttempt: snapshot.reconnectAttempt,
       });
+      scheduleAskAgain(viewer, snapshot.askAgainMs);
     } catch (error) {
       if (
         ownsAisRequest(requestController, requestSessionId) &&
@@ -85,8 +96,41 @@ export function createIngestion({
         feed.loadingLabel =
           feed.firstConnectPhase === 'loading' ? AIS_FIRST_CONNECT_LABEL : '';
         feed.abort = null;
+        if (feed.movedWhileLoading) {
+          feed.movedWhileLoading = false;
+          void refreshIfMoved(viewer);
+        }
       }
     }
+  }
+
+  /**
+   * Ask again ahead of the next regular poll, when the server said more
+   * vessels are on their way: the area just moved to, or the rest of the
+   * world just after a start. A hidden page waits for its regular poll.
+   */
+  function scheduleAskAgain(viewer, afterMs) {
+    if (!Number.isFinite(afterMs) || afterMs <= 0 || !feed.enabled) return;
+    feed.askAgainTimer = setTimer(
+      () => {
+        feed.askAgainTimer = null;
+        if (feed.enabled && !isHidden())
+          void loadLivePositions(viewer || readViewer());
+      },
+      Math.min(Math.max(afterMs, ASK_AGAIN_MIN_MS), ASK_AGAIN_MAX_MS),
+    );
+  }
+
+  function cancelAskAgain() {
+    if (feed.askAgainTimer === null) return;
+    clearTimer(feed.askAgainTimer);
+    feed.askAgainTimer = null;
+  }
+
+  /** The layer is going off: nothing more is due from this session. */
+  function forgetNextRequest() {
+    cancelAskAgain();
+    feed.movedWhileLoading = false;
   }
 
   /** True while a request still owns this enabled layer lifecycle. */
@@ -176,11 +220,24 @@ export function createIngestion({
         record.observedAtMs == null
           ? ''
           : new Date(record.observedAtMs).toISOString(),
+      callsign: record.callsign ?? '',
+      nav_status: record.navStatus ?? null,
+      length: record.lengthM ?? null,
+      beam: record.beamM ?? null,
+      draught: record.draughtM ?? null,
+      eta: record.eta ?? '',
+      ais_class: record.aisClass ?? '',
+      source: record.feed ?? '',
     };
   }
   /** Ask again when the view moved away from the last area asked for. */
   function refreshIfMoved(viewer) {
-    if (!feed.enabled || feed.loading) return Promise.resolve();
+    if (!feed.enabled) return Promise.resolve();
+    if (feed.loading) {
+      // The answer on its way is for the old view: look again once it lands.
+      feed.movedWhileLoading = true;
+      return Promise.resolve();
+    }
     const active = viewer || readViewer();
     if (!viewAreaMovedEnough(feed.lastArea ?? null, readArea(active)))
       return Promise.resolve();
@@ -197,6 +254,7 @@ export function createIngestion({
   return {
     loadLivePositions,
     refreshIfMoved,
+    forgetNextRequest,
     ownsAisRequest,
     applyAisFeedSnapshot,
     vesselDisplayRow,
@@ -230,6 +288,10 @@ export function createVesselFeed() {
     abort: null,
     /** The area last asked for, null for every vessel. */
     lastArea: null,
+    /** The camera came to rest while a request was out. */
+    movedWhileLoading: false,
+    /** Pending early request the server asked for, if any. */
+    askAgainTimer: null,
     /** Stops listening for camera moves. */
     removeViewListener: null,
   };

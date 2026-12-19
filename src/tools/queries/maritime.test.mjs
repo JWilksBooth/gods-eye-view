@@ -83,12 +83,21 @@ test('vessels in an area are nearest first and filterable by type', async () => 
     name: 'GOLDEN BEAR',
     imo: '9123456',
     type: 'Passenger',
+    category: 'passenger',
     destination: null,
     lat: 37.81,
     lon: -122.41,
     speed_mps: 6.2,
     course_deg: 181,
     heading_deg: 180,
+    // A source that sends none of the AIS detail: unknown is null.
+    nav_status: null,
+    callsign: null,
+    length_m: null,
+    beam_m: null,
+    draught_m: null,
+    eta: null,
+    ais_class: null,
     observed_at: '2026-01-01T00:00:00.000Z',
     distance_km: 3.4,
   });
@@ -109,6 +118,80 @@ test('vessels in an area are nearest first and filterable by type', async () => 
     (await stale.call('vessels_in_area', { area: bay })).summary,
     /\(data may be stale\)\.$/,
   );
+});
+
+test('a feed that has only just started says so, not that there are no ships', async () => {
+  const note =
+    ' The ship feed is still connecting and holds no positions yet: ask ' +
+    'again in a few seconds.';
+  for (const transportStatus of ['connecting', 'idle']) {
+    const starting = composeCatalog({
+      tools: coreTools,
+      services: {
+        vessels: vessels({
+          records: [],
+          observedAtMs: null,
+          freshness: 'stale',
+          transportStatus,
+          reconnectAttempt: 0,
+        }),
+      },
+    });
+    const none = await starting.call('vessels_in_area', { area: bay });
+    assert.equal(
+      none.summary,
+      `0 vessels in 20 km around 37.780, -122.400.${note}`,
+    );
+    assert.equal(none.data.still_arriving, true);
+    assert.equal(
+      (await starting.call('find_vessel', { name: 'bear' })).summary,
+      `No vessel with name bear is currently reported.${note}`,
+    );
+  }
+  // A feed that is running and has heard nothing is simply quiet.
+  const quiet = composeCatalog({
+    tools: coreTools,
+    services: { vessels: vessels({ records: [], freshness: 'current' }) },
+  });
+  assert.equal(
+    (await quiet.call('vessels_in_area', { area: bay })).summary,
+    '0 vessels in 20 km around 37.780, -122.400.',
+  );
+});
+
+test('a feed that has failed is stale, not starting', async () => {
+  for (const state of [
+    { transportStatus: 'down', reconnectAttempt: 4 },
+    { transportStatus: 'stale', reconnectAttempt: 0 },
+    { transportStatus: 'auth-failed', reconnectAttempt: 1 },
+    { transportStatus: 'connecting', reconnectAttempt: 2 },
+  ]) {
+    const dead = composeCatalog({
+      tools: coreTools,
+      services: {
+        vessels: vessels({
+          records: [],
+          observedAtMs: null,
+          freshness: 'stale',
+          ...state,
+        }),
+      },
+    });
+    const none = await dead.call('vessels_in_area', { area: bay });
+    assert.equal(
+      none.summary,
+      '0 vessels in 20 km around 37.780, -122.400 (data may be stale).',
+      state.transportStatus,
+    );
+    assert.equal(none.data.total, 0);
+    assert.equal('still_arriving' in none.data, false);
+    const named = await dead.call('find_vessel', { name: 'bear' });
+    assert.equal(
+      named.summary,
+      'No vessel with name bear is currently reported.',
+    );
+    assert.equal(named.data.total, 0);
+  }
 });
 
 test('vessels are found by exactly one identifier', async () => {
@@ -374,6 +457,154 @@ test('a destination with no letters counts as unknown', async () => {
   assert.equal(result.data.breakdown.unknown_count, 2);
 });
 
+const fleet = [
+  vessel('366100001', 37.781, -122.4, { type: '70' }),
+  vessel('366100002', 37.782, -122.4, { type: '84' }),
+  vessel('366100003', 37.783, -122.4, { type: '60' }),
+  vessel('366100004', 37.784, -122.4, { type: '40' }),
+  vessel('366100005', 37.785, -122.4, { type: '30' }),
+  vessel('366100006', 37.786, -122.4, { type: '36' }),
+  vessel('366100007', 37.787, -122.4, { type: 'Pleasure Craft' }),
+  // No type on a Class B transponder: small craft, counted as recreational.
+  vessel('366100008', 37.788, -122.4, { type: '', aisClass: 'B' }),
+  vessel('366100009', 37.789, -122.4, { type: '52' }),
+  vessel('366100010', 37.79, -122.4, { type: '55' }),
+  // No type on a Class A transponder says nothing about the vessel.
+  vessel('366100011', 37.791, -122.4, { type: '0', aisClass: 'A' }),
+];
+
+test('vessels in an area filter by category or by a group of categories', async () => {
+  const catalog = composeCatalog({
+    tools: coreTools,
+    services: { vessels: vessels({ records: fleet }) },
+  });
+  const matching = async (category, extra = {}) => {
+    const result = await catalog.call('vessels_in_area', {
+      area: bay,
+      category,
+      ...extra,
+    });
+    return {
+      ids: result.data.rows.map((row) => row.mmsi.slice(-2)),
+      summary: result.summary,
+      rows: result.data.rows,
+    };
+  };
+  assert.deepEqual((await matching('cargo')).ids, ['01']);
+  assert.deepEqual((await matching('highspeed')).ids, ['04']);
+  assert.deepEqual((await matching('fishing')).ids, ['05']);
+  assert.deepEqual((await matching('service')).ids, ['09']);
+  assert.deepEqual((await matching('government')).ids, ['10']);
+  assert.deepEqual((await matching('other')).ids, ['11']);
+
+  // "commercial" is the group: cargo, tanker, passenger and high-speed craft.
+  const commercial = await matching('commercial');
+  assert.deepEqual(commercial.ids, ['01', '02', '03', '04']);
+  assert.equal(
+    commercial.summary,
+    '4 commercial vessels in 20 km around 37.780, -122.400.',
+  );
+  assert.deepEqual(
+    commercial.rows.map((row) => row.category),
+    ['cargo', 'tanker', 'passenger', 'highspeed'],
+  );
+
+  const recreational = await matching('recreational');
+  assert.deepEqual(recreational.ids, ['06', '07', '08']);
+  assert.deepEqual(
+    recreational.rows.map((row) => [row.type, row.category, row.ais_class]),
+    [
+      ['SAILING', 'recreational', null],
+      ['Pleasure Craft', 'recreational', null],
+      [null, 'recreational', 'B'],
+    ],
+  );
+
+  // Both filters apply together.
+  const tankers = await matching('commercial', { type: 'tanker' });
+  assert.deepEqual(tankers.ids, ['02']);
+  assert.equal(
+    tankers.summary,
+    '1 commercial tanker vessel in 20 km around 37.780, -122.400.',
+  );
+  assert.deepEqual((await matching('fishing', { type: 'tanker' })).ids, []);
+
+  await assert.rejects(
+    catalog.call('vessels_in_area', { area: bay, category: 'pirate' }),
+    (error) => error.code === 'invalid_arguments',
+  );
+});
+
+test('vessels in an area can be counted by category', async () => {
+  const catalog = composeCatalog({
+    tools: coreTools,
+    services: { vessels: vessels({ records: fleet }) },
+  });
+  const result = await catalog.call('vessels_in_area', {
+    area: bay,
+    group_by: 'category',
+  });
+  assert.deepEqual(result.data.breakdown, {
+    field: 'category',
+    groups: [
+      { value: 'recreational', count: 3 },
+      { value: 'cargo', count: 1 },
+      { value: 'fishing', count: 1 },
+      { value: 'government', count: 1 },
+      { value: 'highspeed', count: 1 },
+      { value: 'other', count: 1 },
+      { value: 'passenger', count: 1 },
+      { value: 'service', count: 1 },
+      { value: 'tanker', count: 1 },
+    ],
+    other_count: 0,
+    // Every vessel has a category; "other" is one of them.
+    unknown_count: 0,
+  });
+  assert.match(result.summary, /most by category: recreational \(3\), /);
+});
+
+test('vessel rows carry the AIS detail a source reports', async () => {
+  const catalog = composeCatalog({
+    tools: coreTools,
+    services: {
+      vessels: vessels({
+        records: [
+          vessel('244700001', 37.78, -122.4, {
+            type: '70',
+            navStatus: 5,
+            callsign: 'PBQR',
+            lengthM: 180,
+            beamM: 26.04,
+            draughtM: 7.8,
+            eta: '03-05 06:30',
+            aisClass: 'A',
+          }),
+          vessel('244700002', 37.79, -122.4, { navStatus: 0 }),
+        ],
+      }),
+    },
+  });
+  const found = await catalog.call('find_vessel', { mmsi: '244700001' });
+  const [row] = found.data.rows;
+  assert.deepEqual(
+    [
+      row.category,
+      row.nav_status,
+      row.callsign,
+      row.length_m,
+      row.beam_m,
+      row.draught_m,
+      row.eta,
+      row.ais_class,
+    ],
+    ['cargo', 5, 'PBQR', 180, 26, 7.8, '03-05 06:30', 'A'],
+  );
+  // Status 0 is "under way using engine", a reading, not a missing value.
+  const under = await catalog.call('find_vessel', { mmsi: '244700002' });
+  assert.equal(under.data.rows[0].nav_status, 0);
+});
+
 test('vessels in an area can be counted by destination with a speed summary', async () => {
   const catalog = composeCatalog({
     tools: coreTools,
@@ -397,4 +628,157 @@ test('vessels in an area can be counted by destination with a speed summary', as
   assert.deepEqual(result.data.stats, {
     speed_mps: { count: 2, min: 6.2, median: 6.2, mean: 6.2, max: 6.2 },
   });
+});
+
+test('an area still being looked up is asked about again, a few times at most', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const asks = [];
+  const source = (answers) => ({
+    async getSnapshot(query) {
+      asks.push(query);
+      const { records: found, askAgainMs } =
+        answers[Math.min(asks.length, answers.length) - 1];
+      return {
+        records: found,
+        source: 'Open Waters',
+        coverage: 'received AIS positions',
+        observedAtMs: Date.UTC(2026, 0, 1),
+        freshness: 'current',
+        askAgainMs,
+      };
+    },
+  });
+  const ask = async (answers, name = 'vessels_in_area', args = null) => {
+    asks.length = 0;
+    const catalog = composeCatalog({
+      tools: coreTools,
+      services: { vessels: source(answers) },
+    });
+    let done = false;
+    const answer = catalog
+      .call(name, args ?? { area: { lat: 37.8, lon: -122.4, radius_km: 60 } })
+      .finally(() => {
+        done = true;
+      });
+    while (!done) {
+      await new Promise((resolve) => setImmediate(resolve));
+      t.mock.timers.tick(500);
+    }
+    return answer;
+  };
+
+  // The exact answer is the one given.
+  const found = await ask([
+    { records: records.slice(0, 1), askAgainMs: 1_500 },
+    { records, askAgainMs: 12_000 },
+  ]);
+  assert.equal(asks.length, 2);
+  assert.equal(found.data.total, 2);
+  assert.deepEqual(asks[1], asks[0]);
+
+  assert.equal(found.summary, '2 vessels in 60 km around 37.800, -122.400.');
+  assert.equal('still_arriving' in found.data, false);
+
+  // A server that keeps saying "soon" is taken at its word four times; then
+  // the answer says what it is short of.
+  const short = await ask([{ records, askAgainMs: 1_500 }]);
+  assert.equal(asks.length, 4);
+  assert.equal(
+    short.summary,
+    '2 vessels in 60 km around 37.800, -122.400 so far. More ships there ' +
+      'are still being looked up: ask again in a few seconds.',
+  );
+  assert.equal(short.data.still_arriving, true);
+
+  // Later, or never, is not worth waiting for. Within seconds is worth a word.
+  for (const askAgainMs of [6_000, 12_000, null, undefined, 0]) {
+    const answer = await ask([{ records, askAgainMs }]);
+    assert.equal(asks.length, 1, String(askAgainMs));
+    assert.equal(
+      answer.data.still_arriving ?? false,
+      askAgainMs === 6_000,
+      String(askAgainMs),
+    );
+  }
+
+  // A search by name waits for feeds that are only just opening, too.
+  const named = await ask(
+    [
+      { records: [], askAgainMs: 2_000 },
+      { records, askAgainMs: 6_000 },
+    ],
+    'find_vessel',
+    { name: 'golden' },
+  );
+  assert.equal(asks.length, 2);
+  assert.equal(named.data.total, 1);
+  assert.equal(named.summary, 'Found 1 vessel with name golden.');
+  const missed = await ask([{ records, askAgainMs: 6_000 }], 'find_vessel', {
+    name: 'nowhere',
+  });
+  assert.equal(
+    missed.summary,
+    'No vessel with name nowhere is currently reported. More ships are ' +
+      'still arriving: ask again in a few seconds.',
+  );
+});
+
+test('area questions asked together are read together', async () => {
+  const asked = [];
+  let answer;
+  const answered = new Promise((resolve) => {
+    answer = resolve;
+  });
+  const catalog = composeCatalog({
+    tools: coreTools,
+    services: {
+      vessels: {
+        async getSnapshot({ area }) {
+          asked.push(area.lat);
+          await answered;
+          return { records, source: 'AISStream', freshness: 'current' };
+        },
+      },
+    },
+  });
+  const both = [37.78, 51.5].map((lat) =>
+    catalog.call('vessels_in_area', { area: { lat, lon: 0, radius_km: 20 } }),
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(asked, [37.78, 51.5]);
+  answer();
+  await Promise.all(both);
+});
+
+test('a question that is given up stops waiting at once', async () => {
+  const controller = new AbortController();
+  let asks = 0;
+  const catalog = composeCatalog({
+    tools: coreTools,
+    services: {
+      vessels: {
+        async getSnapshot() {
+          asks += 1;
+          setImmediate(() => controller.abort(new Error('given up')));
+          return {
+            records: [],
+            source: 'Open Waters',
+            observedAtMs: null,
+            freshness: 'stale',
+            askAgainMs: 3_000,
+          };
+        },
+      },
+    },
+  });
+  const startedAt = Date.now();
+  await assert.rejects(
+    catalog.call(
+      'vessels_in_area',
+      { area: { lat: 37.8, lon: -122.4, radius_km: 60 } },
+      { signal: controller.signal },
+    ),
+  );
+  assert.equal(asks, 1);
+  assert.ok(Date.now() - startedAt < 2_500);
 });

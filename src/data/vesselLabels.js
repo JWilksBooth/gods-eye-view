@@ -5,6 +5,7 @@
  */
 
 import { t, msg } from '../i18n/index.js';
+import { vesselCategory, vesselCategoryStyle } from './vesselCategories.js';
 import { normalizeVesselType } from './vesselTypes.js';
 
 export { normalizeVesselType };
@@ -21,33 +22,8 @@ export const VESSEL_CARD_FADE_DISTANCE_M = 5_000_000;
 /** Share of VESSEL_CARD_FADE_DISTANCE_M at which ambient cards begin to fade. */
 export const VESSEL_CARD_FADE_START_RATIO = 0.7;
 
-/**
- * AIS type family → chevron hue + card accent. Single source of truth for
- * vessel type colors so billboard chevrons and host cards cannot drift apart.
- */
-const TYPE_STYLES = [
-  { pattern: /tanker/i, css: '#ffb347', accent: '255, 179, 71' },
-  {
-    pattern: /cargo|container|bulk|carrier/i,
-    css: '#39d5ff',
-    accent: '57, 213, 255',
-  },
-  {
-    pattern: /passenger|ferry|cruise/i,
-    css: '#ff7adf',
-    accent: '255, 122, 223',
-  },
-  { pattern: /fishing/i, css: '#7cff9b', accent: '124, 255, 155' },
-  {
-    pattern: /tug|tow|pilot|supply|service/i,
-    css: '#f7f0a3',
-    accent: '247, 240, 163',
-  },
-];
-const DEFAULT_STYLE = { css: '#39d5ff', accent: '57, 213, 255' };
-
-// Card text for the type tokens above. The tokens stay English: TYPE_STYLES
-// and tests match on them.
+// Card text for normalizeVesselType's tokens. The tokens stay English: the
+// category rules (vesselCategories.js) and tests match on them.
 const TYPE_DISPLAY_KEYS = Object.freeze({
   FISHING: msg('FISHING'),
   TOWING: msg('TOWING'),
@@ -82,19 +58,32 @@ export function displayVesselType(type) {
   return key ? t(key) : normalized;
 }
 
+/*
+ * A vessel's colour is its category's (vesselCategories.js), the single source
+ * for the chevron, the card accent and the layer row's legend, so the three
+ * cannot drift apart. The `...Type` forms know the AIS type alone; the
+ * `...Vessel` forms take a vessel record, whose category can also follow its
+ * AIS class when it reports no type.
+ */
+
 /** AIS ship type → CSS hex hue for the billboard chevron. */
 export function vesselTypeCss(type) {
-  return styleForType(type).css;
+  return vesselCategoryStyle(vesselCategory({ type })).color;
 }
 
 /** AIS ship type → "r, g, b" accent string for the host card. */
 export function accentForVesselType(type) {
-  return styleForType(type).accent;
+  return vesselCategoryStyle(vesselCategory({ type })).accent;
 }
 
-function styleForType(type) {
-  const text = normalizeVesselType(type);
-  return TYPE_STYLES.find((entry) => entry.pattern.test(text)) || DEFAULT_STYLE;
+/** Vessel record → CSS hex hue for its billboard chevron. */
+export function vesselCss(record) {
+  return vesselCategoryStyle(vesselCategory(record)).color;
+}
+
+/** Vessel record → "r, g, b" accent string for its host card. */
+export function accentForVessel(record) {
+  return vesselCategoryStyle(vesselCategory(record)).accent;
 }
 
 /**
@@ -152,7 +141,8 @@ export function applyVesselOverlayPolicy(
     viewportMargin: 4,
     maxDistance: selected ? Number.POSITIVE_INFINITY : fadeDistance,
     distanceFadeStartRatio: VESSEL_CARD_FADE_START_RATIO,
-    edgeFade: 'keyhole',
+    // A card that moves to stay readable does not fade where it ends up.
+    edgeFade: card?.slides === true ? 'none' : 'keyhole',
     horizonCull: true,
     terrainOcclusion: false,
     // Only MMSI-keyed cards can resolve back to one actionable vessel.

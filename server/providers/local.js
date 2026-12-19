@@ -33,10 +33,13 @@ import { windProxy } from './wind.js';
 import { incidentsProxy } from './incidents.js';
 import { alertsProxy } from './alerts.js';
 import { streamsProxy } from './streams.js';
+import { marineProxy } from './marine.js';
+import { isSeaEdition } from '../../src/edition/index.js';
 
 /**
  * Construct the local provider plugins in their established order.
  * `realtime` configures OpenAI; `gemini` explicitly opts into Gemini Live.
+ * Only the sea edition has layers and tools that read the sea datasets.
  */
 function localProviderPlugins({ realtime, gemini } = {}) {
   return [
@@ -74,6 +77,7 @@ function localProviderPlugins({ realtime, gemini } = {}) {
     incidentsProxy(),
     alertsProxy(),
     streamsProxy(),
+    ...(isSeaEdition({ built: null }) ? [marineProxy()] : []),
     keySetupEndpoint(),
   ];
 }

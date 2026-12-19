@@ -42,9 +42,10 @@ const FEED_ERROR_PATTERNS = [
     /^KartaView refused the request \(code (-?\d+)\)$/,
     ([, code]) => t('KartaView refused the request (code {code})', { code }),
   ],
-  // Weather imagery (weather/source.js, infraredImage.js) and vector tile
-  // (sources/vectorTiles.js) failures carry their own wording; the generic
-  // pattern below would take "Weather image" for a source name.
+  // Weather imagery (weather/source.js, infraredImage.js), vector tile
+  // (sources/vectorTiles.js) and sea data (layers/marine/source.js) failures
+  // carry their own wording; the generic pattern below would take "Weather
+  // image" for a source name.
   [
     /^Weather (image )?HTTP (\d+)$/,
     ([, image, status]) =>
@@ -55,6 +56,10 @@ const FEED_ERROR_PATTERNS = [
   [
     /^Vector tiles unavailable \(HTTP (\d+)\)$/,
     ([, status]) => t('Vector tiles unavailable (HTTP {status})', { status }),
+  ],
+  [
+    /^Sea data unavailable \(HTTP (\d+)\)$/,
+    ([, status]) => t('Sea data unavailable (HTTP {status})', { status }),
   ],
   // Layer statuses with a number or a feed name in them: GNSS
   // (gnss/source.js), CelesTrak groups (satellites/ingestion.js) and transit

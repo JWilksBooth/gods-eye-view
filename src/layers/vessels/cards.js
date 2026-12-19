@@ -1,9 +1,27 @@
 import {
-  accentForVesselType,
+  accentForVessel,
   displayVesselType,
   normalizeVesselType,
 } from '../../data/vesselLabels.js';
-import { formatNumber, t } from '../../i18n/index.js';
+import { isSeaEdition } from '../../edition/index.js';
+import { formatNumber, msg, t } from '../../i18n/index.js';
+
+// AIS navigational status (ITU-R M.1371) in words. The codes left out are
+// reserved or "not defined" and add nothing to a card.
+const NAV_STATUS_TEXT = Object.freeze({
+  0: msg('Under way using engine'),
+  1: msg('At anchor'),
+  2: msg('Not under command'),
+  3: msg('Restricted manoeuvrability'),
+  4: msg('Constrained by draught'),
+  5: msg('Moored'),
+  6: msg('Aground'),
+  7: msg('Engaged in fishing'),
+  8: msg('Under way sailing'),
+  11: msg('Towing astern'),
+  12: msg('Pushing ahead or towing alongside'),
+  14: msg('AIS-SART active'),
+});
 
 export function createCards({
   vesselState,
@@ -12,6 +30,11 @@ export function createCards({
   layer,
   options,
 }) {
+  // Only the sea edition's server runs several vessel sources, so only its
+  // cards say which one a vessel was heard through. Its selected card also
+  // moves clear of the HUD as its other sea cards do.
+  const seaEdition = isSeaEdition();
+
   function updateSelectedVesselHud(record) {
     const el = document.getElementById('hud-ais-vessel');
     if (!el) return;
@@ -22,7 +45,9 @@ export function createCards({
     el.textContent = [
       t('AIS: {name}', { name: trimHudValue(record.name, 32) }),
       t('{type}  SPD: {speed}  HDG: {heading}', {
-        type: trimHudValue(record.type || t('VESSEL'), 24),
+        // The type in words, as the card has it: a feed's bare AIS code ("79")
+        // says nothing here.
+        type: trimHudValue(vesselTypeShort(record) || t('VESSEL'), 24),
         speed: formatSpeed(record.speed),
         heading: formatHeading(record.heading ?? record.course),
       }),
@@ -68,7 +93,7 @@ export function createCards({
         components.rendering.getVisual(record).billboard?.position ||
         components.rendering.getVisual(record).position,
       gapPx: 10,
-      accent: accentForVesselType(record.type),
+      accent: accentForVessel(record),
       title: trimHudValue(displayVesselName(record), 26),
       details: parts.length ? [parts.join(' · ')] : [],
       selected: false,
@@ -79,8 +104,10 @@ export function createCards({
   /**
    * Card model for the click-selected vessel — the full-detail card, drawn last
    * (on top) and never distance-faded by the overlay. Pinned-but-vanished
-   * vessels carry a STALE marker (mirrors the HUD readout). Pure — exported
-   * for unit tests.
+   * vessels carry a STALE marker (mirrors the HUD readout). Whatever else AIS
+   * says of the vessel (status, size, call sign, class, ETA) adds a line each
+   * when known, so a vessel that reports none of it keeps the short card.
+   * Pure — exported for unit tests.
    * @param {Object} record - Selected vessel record.
    * @returns {Object} vesselLabels entry.
    */
@@ -94,12 +121,32 @@ export function createCards({
         Number.isFinite(direction) ? `${Math.round(direction)}°` : '--°',
       ].join(' · '),
     ];
+    const status = NAV_STATUS_TEXT[record.navStatus];
+    if (status) details.push(t(status));
+    const size = vesselSizeLine(record);
+    if (size) details.push(size);
+    // The two shortest facts share a line, which keeps the card to seven
+    // lines when a vessel reports everything.
+    const identity = [];
+    const callsign = String(record.callsign || '').trim();
+    if (callsign)
+      identity.push(
+        t('Callsign {callsign}', { callsign: trimHudValue(callsign, 12) }),
+      );
+    if (record.aisClass)
+      identity.push(t('AIS class {class}', { class: record.aisClass }));
+    if (identity.length) details.push(identity.join(' · '));
     const destination = String(record.destination || '').trim();
     if (destination) details.push(`→ ${trimHudValue(destination, 24)}`);
+    const eta = String(record.eta || '').trim();
+    if (eta) details.push(t('ETA {eta} UTC', { eta }));
     const stale = (record.missedRefreshes || 0) > 0;
     details.push(
       `MMSI ${record.mmsi || '--'} · ${formatPositionTime(record)}${stale ? ` · ${t('STALE')}` : ''}`,
     );
+    // The sea edition hears vessels from several providers: name this one's.
+    const feed = String(record.feed || '').trim();
+    if (feed && seaEdition) details.push(trimHudValue(feed, 40));
     return {
       id: vesselOverlayEntryId(record),
       actionable: Boolean(record?.mmsi),
@@ -107,12 +154,33 @@ export function createCards({
         components.rendering.getVisual(record).billboard?.position ||
         components.rendering.getVisual(record).position,
       gapPx: 12,
-      accent: accentForVesselType(record.type),
+      accent: accentForVessel(record),
       title: trimHudValue(displayVesselName(record), 32),
       details,
       selected: true,
       priority: 100000,
+      ...(seaEdition ? { slides: true } : undefined),
     };
+  }
+
+  /**
+   * "LOA 180 m · beam 26 m · draught 7.8 m" from the parts AIS reported, or ''
+   * when it reported none.
+   */
+
+  function vesselSizeLine(record) {
+    const metres = (value) =>
+      Number.isFinite(value) && value > 0
+        ? formatNumber(value, { maximumFractionDigits: 1, useGrouping: false })
+        : null;
+    const length = metres(record.lengthM);
+    const beam = metres(record.beamM);
+    const draught = metres(record.draughtM);
+    const parts = [];
+    if (length) parts.push(t('LOA {length} m', { length }));
+    if (beam) parts.push(t('beam {beam} m', { beam }));
+    if (draught) parts.push(t('draught {draught} m', { draught }));
+    return parts.join(' · ');
   }
 
   /** Stable overlay identity for MMSI-keyed and source-retained unkeyed rows. */
@@ -197,6 +265,7 @@ export function createCards({
     trimHudValue,
     buildVesselCard,
     buildSelectedVesselCard,
+    vesselSizeLine,
     vesselOverlayEntryId,
     vesselTypeShort,
     cardScreenSeparated,

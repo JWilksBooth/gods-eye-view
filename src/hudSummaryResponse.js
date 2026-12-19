@@ -2,6 +2,7 @@ import {
   feedProvenanceEnvelope,
   layerSnapshots,
 } from './data/layerSnapshot.js';
+import { activeEdition } from './edition/index.js';
 
 export const HUD_SUMMARY_UNCONFIGURED_CODE = 'OPENAI_NOT_CONFIGURED';
 
@@ -48,8 +49,9 @@ export function isHudSummaryUnconfigured(status, data) {
  * nominal.
  */
 export const HUD_SUMMARY_INSTRUCTIONS = [
-  'Write one concise intelligence-HUD summary for Osiris.',
-  'Use only the supplied place, street, nearby-place, enabled-layer labels, and feedProvenance.',
+  activeEdition().hud.summaryBrief,
+  // Plain words: a small model hands a hyphenated field name back as a place.
+  'Use only the supplied place, street, nearby place, enabled layer labels, and feedProvenance.',
   'Prefer the clearest named place and include a relevant enabled layer only when useful.',
   'If any enabled layer is not nominal, the five words MUST include that feedState token (STALE, DEGRADED, FALLBACK, LOADING, or UNAVAILABLE) and must not present the view as live.',
   'Do not infer from coordinates or invent a place or feed state.',
@@ -57,7 +59,32 @@ export const HUD_SUMMARY_INSTRUCTIONS = [
 ].join(' ');
 
 /**
- * Stamp HUD summary context with the same layer snapshots voice tools use.
+ * On, healthy and empty: nothing of this layer is in view. Told about one, the
+ * model claims what is not there ("has cyclone" while none is active). A layer
+ * that reports no count at all is not empty, only uncounted.
+ */
+function showsNothing(layer, snapshot) {
+  return snapshot.feedState === 'nominal' && layer?.stats?.count === 0;
+}
+
+/**
+ * Whether the context names a place or a layer. Asked to describe nothing, the
+ * model makes something up.
+ * @param {object} [context] The summary context.
+ * @returns {boolean}
+ */
+export function hudSummaryHasSubject(context) {
+  return [
+    context?.placeLabels,
+    context?.streetLabels,
+    context?.nearbyPlaceLabels,
+    context?.enabledLayerLabels,
+  ].some((labels) => labels?.length > 0);
+}
+
+/**
+ * Stamp HUD summary context with the same layer snapshots voice tools use,
+ * leaving out the layers that have nothing to show.
  * @param {Array<object>} [layers] `DataLayerManager.getAll()` rows.
  * @param {{ now?: number }} [options]
  * @returns {{
@@ -67,7 +94,9 @@ export const HUD_SUMMARY_INSTRUCTIONS = [
  * }}
  */
 export function hudSummaryLayerContext(layers = [], options) {
-  const snapshots = layerSnapshots(layers, options).filter((s) => s.enabled);
+  const snapshots = layerSnapshots(layers, options).filter(
+    (s, index) => s.enabled && !showsNothing(layers[index], s),
+  );
   const envelope = feedProvenanceEnvelope(snapshots, options);
   return {
     enabledLayerLabels: snapshots.map((s) => s.name).filter(Boolean),
@@ -103,12 +132,27 @@ export function hudTelemetryProvenance(layers = [], options) {
   return { state: envelope.overall, names };
 }
 
-/** Require the supplied non-nominal state before showing an AI summary. */
+/** Words that say a feed is in trouble; HUD_SUMMARY_INSTRUCTIONS names them. */
+const TROUBLE_WORDS = Object.freeze([
+  'STALE',
+  'DEGRADED',
+  'FALLBACK',
+  'LOADING',
+  'UNAVAILABLE',
+]);
+
+/**
+ * Whether an AI summary may be shown beside these feeds: it must carry the
+ * supplied non-nominal state, and must not claim one when no feed is in
+ * trouble, or none is described at all. Small models copy the word out of
+ * their instructions.
+ */
 export function hudSummaryMatchesProvenance(summary, provenance) {
   const state = provenance?.overall;
-  if (!state || state === 'nominal' || state === 'off') return true;
-  return String(summary || '')
+  const words = String(summary || '')
     .toUpperCase()
-    .split(/\W+/)
-    .includes(String(state).toUpperCase());
+    .split(/\W+/);
+  if (!state || state === 'off' || state === 'nominal')
+    return !words.some((word) => TROUBLE_WORDS.includes(word));
+  return words.includes(String(state).toUpperCase());
 }

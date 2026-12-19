@@ -31,6 +31,7 @@ export function createVesselLayer({ source, services, options = {} } = {}) {
     tracking: parts.tracking,
     selection: parts.selection,
     cards: parts.cards,
+    filter: parts.queries.categoryFilter,
   });
 
   parts.ingestion = createIngestion({
@@ -47,6 +48,10 @@ export function createVesselLayer({ source, services, options = {} } = {}) {
     markUnavailable: parts.lifecycle.markAisUnavailable,
     settleFirstConnect: parts.lifecycle.settleFirstConnectPhase,
     now: () => vesselState._aisRuntime.now(),
+    setTimer: (callback, delayMs) =>
+      vesselState._aisRuntime.setTimeout(callback, delayMs),
+    clearTimer: (timer) => vesselState._aisRuntime.clearTimeout(timer),
+    isHidden: () => globalThis.document?.hidden === true,
     setSourceLabel: (source) => {
       layer.source = source;
     },

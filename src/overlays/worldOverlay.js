@@ -19,6 +19,7 @@ import {
   measureOverlayEntry,
   paintOverlayEntry,
   placementVariants,
+  slidePlacement,
 } from './worldOverlayDraw.js';
 import { WORLD_OVERLAY_STYLE } from './worldOverlayTokens.js';
 import { t } from '../i18n/index.js';
@@ -136,6 +137,8 @@ export const WORLD_OVERLAY_OCCLUDER_SELECTORS = Object.freeze([
  * @property {'label'|'track'|'card'|'thumbnail'|'selected'|'tracked'} variant
  * @property {string} [accessibilityLabel] Accessible name for an actionable card.
  * @property {function():*} [activate] Keyboard/assistive activation callback.
+ * @property {boolean} [slides] Move to the nearest clear spot when the page's
+ *   own panels and text take every ordinary place, instead of not painting.
  */
 /**
  * @typedef {object} WorldOverlaySourceOptions
@@ -561,6 +564,9 @@ export function normalizeOverlayEntry(sourceId, entry) {
       ? Math.max(0, Number(entry.anchorGapPaddingPx))
       : 0,
     verticalOnly: entry.verticalOnly === true,
+    // A card someone asked for must not vanish because its ordinary places
+    // cross the HUD: it slides to the nearest clear spot instead.
+    slides: entry.slides === true,
     // Opt out of the arbiter's statefulness (min-lifetime pinning, re-entry
     // cooldown, enter/exit fades, sticky corner). Sources whose shipped
     // behaviour was a stateless per-frame rebuild set this to keep that feel.
@@ -2043,7 +2049,14 @@ function snapshotAndProject(entry, source, viewProjection, keyhole) {
     if (overlayRectIntersectsAny(placement.rect, _uiOcclusionRects)) continue;
     record.placements[softClear++] = placement;
   }
-  if (softClear === 0) {
+  const slid =
+    softClear === 0 && entry.slides
+      ? slidePlacement(record.placementInput, _uiOcclusionRects)
+      : null;
+  if (slid) {
+    record.placements[0] = slid;
+    record.placements.length = 1;
+  } else if (softClear === 0) {
     // Nothing is clear of everything: fall back to placements that at least
     // clear the below-host chrome, and veto the entry if even that is impossible.
     let hardClear = 0;
@@ -2052,6 +2065,14 @@ function snapshotAndProject(entry, source, viewProjection, keyhole) {
       if (overlayRectIntersectsAnyHard(placement.rect, _uiOcclusionRects))
         continue;
       record.placements[hardClear++] = placement;
+    }
+    if (hardClear === 0 && entry.slides) {
+      const under = slidePlacement(
+        record.placementInput,
+        _uiOcclusionRects,
+        true,
+      );
+      if (under) record.placements[hardClear++] = under;
     }
     record.placements.length = hardClear;
   } else {
